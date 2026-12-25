@@ -24,6 +24,7 @@ import {
   Loader2,
   Network,
   Play,
+  QrCode,
   Radio,
   Sparkles,
   Trophy,
@@ -32,6 +33,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { ConceptGraph } from "@/components/graph/ConceptGraph";
 import {
@@ -84,6 +86,37 @@ function getStudentRoomKey(roomCode: string): string {
   return `lecturade:student-room:${roomCode}`;
 }
 
+function QrScanFrame({
+  url,
+  size,
+  paddingClass = "p-4",
+}: {
+  url: string;
+  size: number;
+  paddingClass?: string;
+}) {
+  return (
+    <div
+      className={`inline-flex items-center justify-center rounded-2xl border border-stone-200/90 bg-[#FFFFFF] shadow-sm ${paddingClass}`}
+    >
+      {url ? (
+        <QRCodeSVG
+          value={url}
+          size={size}
+          bgColor="#FFFFFF"
+          fgColor="#111827"
+          level="M"
+        />
+      ) : (
+        <div
+          style={{ width: size, height: size }}
+          className="animate-pulse rounded-xl bg-stone-100"
+        />
+      )}
+    </div>
+  );
+}
+
 function buildFallbackReviewScript(node: ConceptNode): ReviewScript {
   const firstMyth = node.games.mythBuster[0];
   return {
@@ -127,6 +160,8 @@ function RoomContent() {
   // Host UI state
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [origin, setOrigin] = useState("");
   const [reviewScript, setReviewScript] = useState<{
     conceptTitle: string;
     script: ReviewScript;
@@ -155,7 +190,26 @@ function RoomContent() {
 
   useEffect(() => {
     setMuted(isSfxMuted());
+    if (typeof window !== "undefined") {
+      setOrigin(window.location.origin);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!isQrModalOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setIsQrModalOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isQrModalOpen]);
+
+  const studentJoinUrl = useMemo(() => {
+    if (!roomCode || !origin) return "";
+    return `${origin}/room/${roomCode}?role=student`;
+  }, [origin, roomCode]);
 
   // Restore Host cached progress on refresh
   useEffect(() => {
@@ -873,6 +927,18 @@ function RoomContent() {
             >
               <span>{copiedCode ? "COPIED!" : roomCode}</span>
             </button>
+
+            {/* QR Join pill button */}
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(true)}
+              data-testid="qr-join-btn"
+              title="Show scannable QR code for students"
+              className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-0.5 text-xs font-bold text-[#111827] shadow-xs transition hover:border-orange-300 hover:bg-orange-50/70 hover:text-orange-700"
+            >
+              <QrCode className="h-3.5 w-3.5 text-[#F97316]" />
+              <span>QR Join</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -1075,6 +1141,44 @@ function RoomContent() {
 
             {/* Live Leaderboard + Connected Students */}
             <aside className="lg:col-span-4 space-y-4">
+              {connectedStudents.length === 0 && (
+                <div
+                  data-testid="host-waiting-qr-card"
+                  className="rounded-2xl border border-stone-200/80 bg-white/80 p-5 backdrop-blur-2xl shadow-[0_8px_40px_-12px_rgba(17,24,39,0.08)] flex flex-col items-center text-center gap-3"
+                >
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-orange-600">
+                      Instant Phone Join
+                    </p>
+                    <p className="text-sm font-bold text-[#111827]">
+                      Scan to join Room{" "}
+                      <span className="font-mono tracking-widest text-orange-600">
+                        {roomCode}
+                      </span>
+                    </p>
+                  </div>
+
+                  <QrScanFrame
+                    url={studentJoinUrl}
+                    size={136}
+                    paddingClass="p-3"
+                  />
+
+                  <p className="text-[11px] text-stone-500">
+                    Students can point their phone camera here — no typing required.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsQrModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-700 transition hover:bg-orange-100"
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>Expand Projector QR</span>
+                  </button>
+                </div>
+              )}
+
               <div className="rounded-2xl border border-stone-200/80 bg-white/80 p-4 backdrop-blur-2xl shadow-[0_8px_40px_-12px_rgba(17,24,39,0.08)] space-y-3">
                 <div className="flex items-center justify-between border-b border-stone-200/70 pb-3">
                   <h2 className="text-sm font-bold text-[#111827]">
@@ -1154,6 +1258,103 @@ function RoomContent() {
             </aside>
           </div>
         </main>
+
+        {/* Projector-friendly QR Join Modal */}
+        <AnimatePresence>
+          {isQrModalOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  setIsQrModalOpen(false);
+                }
+              }}
+              data-testid="qr-modal-backdrop"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4 backdrop-blur-sm"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                transition={{ duration: 0.18 }}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="qr-modal-title"
+                className="relative w-full max-w-md rounded-3xl border border-stone-200/90 bg-[#FAF8F5]/95 p-6 backdrop-blur-2xl shadow-[0_24px_70px_-16px_rgba(17,24,39,0.28)] sm:p-8"
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsQrModalOpen(false)}
+                  aria-label="Close QR modal"
+                  className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition hover:text-[#111827]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+
+                <div className="flex flex-col items-center text-center gap-5">
+                  <div className="space-y-1">
+                    <p className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-orange-700">
+                      <QrCode className="h-3 w-3" />
+                      <span>Scan to Join Live Sprint</span>
+                    </p>
+                    <h2
+                      id="qr-modal-title"
+                      className="font-[family-name:var(--font-instrument-serif)] text-3xl tracking-tight text-[#111827]"
+                    >
+                      {graph.title}
+                    </h2>
+                  </div>
+
+                  <QrScanFrame
+                    url={studentJoinUrl}
+                    size={220}
+                    paddingClass="p-5"
+                  />
+
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                      Room Code
+                    </p>
+                    <p
+                      data-testid="qr-modal-room-code"
+                      className="font-mono text-4xl font-extrabold tracking-widest text-[#111827]"
+                    >
+                      {roomCode}
+                    </p>
+                  </div>
+
+                  <div className="w-full space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={handleCopyStudentLink}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#F97316] px-5 py-3 text-sm font-bold text-white shadow-md shadow-orange-500/20 transition hover:bg-orange-600"
+                    >
+                      {copiedLink ? (
+                        <>
+                          <Check className="h-4 w-4" />
+                          <span>Student Link Copied!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-4 w-4" />
+                          <span>Copy Student Join Link</span>
+                        </>
+                      )}
+                    </button>
+
+                    {studentJoinUrl && (
+                      <p className="truncate rounded-lg border border-stone-200/80 bg-white/80 px-3 py-1.5 font-mono text-[11px] text-stone-500">
+                        {studentJoinUrl}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     );
   }
