@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root {
+  --background: #020617;
+  --foreground: #f8fafc;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+@keyframes pulseRedStroke {
+  0%,
+  100% {
+    stroke: #ef4444;
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.85));
+  }
+  50% {
+    stroke: #f87171;
+    stroke-opacity: 0.45;
+    filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.4));
+  }
+}
+
+.react-flow__edge.blocker-edge .react-flow__edge-path {
+  animation: pulseRedStroke 1.2s ease-in-out infinite;
+}

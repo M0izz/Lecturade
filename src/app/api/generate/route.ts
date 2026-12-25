@@ -1,0 +1,420 @@
+import { NextResponse } from "next/server";
+import { GoogleGenAI, Type } from "@google/genai";
+import { createClient } from "@supabase/supabase-js";
+import { YoutubeTranscript } from "youtube-transcript";
+import { PDFParse } from "pdf-parse";
+import { z } from "zod";
+import { LectureGraphSchema, type LectureGraph } from "@/lib/schemas";
+
+const GenerateRequestSchema = z.object({
+  type: z.enum(["youtube", "pdf", "text"]),
+  content: z.string().trim().min(1, "Content is required."),
+});
+
+const MAX_SOURCE_CHARS = 40000;
+
+const GEMINI_GRAPH_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  required: ["title", "sourceType", "nodes", "edges"],
+  properties: {
+    title: { type: Type.STRING },
+    sourceType: { type: Type.STRING, enum: ["youtube", "pdf", "text"] },
+    nodes: {
+      type: Type.ARRAY,
+      minItems: 6,
+      maxItems: 8,
+      items: {
+        type: Type.OBJECT,
+        required: [
+          "id",
+          "title",
+          "summary",
+          "prerequisiteIds",
+          "masteryStatus",
+          "games",
+        ],
+        properties: {
+          id: { type: Type.STRING },
+          title: { type: Type.STRING },
+          summary: { type: Type.STRING },
+          prerequisiteIds: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          masteryStatus: {
+            type: Type.STRING,
+            enum: ["unplayed", "red", "yellow", "green"],
+          },
+          games: {
+            type: Type.OBJECT,
+            required: ["conceptClash", "mythBuster", "bossFight"],
+            properties: {
+              conceptClash: {
+                type: Type.ARRAY,
+                minItems: 4,
+                maxItems: 4,
+                items: {
+                  type: Type.OBJECT,
+                  required: ["term", "definition"],
+                  properties: {
+                    term: { type: Type.STRING },
+                    definition: { type: Type.STRING },
+                  },
+                },
+              },
+              mythBuster: {
+                type: Type.ARRAY,
+                minItems: 3,
+                maxItems: 3,
+                items: {
+                  type: Type.OBJECT,
+                  required: [
+                    "statement",
+                    "flawedSegment",
+                    "explanation",
+                    "fixOptions",
+                    "correctFixIndex",
+                  ],
+                  properties: {
+                    statement: { type: Type.STRING },
+                    flawedSegment: { type: Type.STRING },
+                    explanation: { type: Type.STRING },
+                    fixOptions: {
+                      type: Type.ARRAY,
+                      minItems: 3,
+                      maxItems: 3,
+                      items: { type: Type.STRING },
+                    },
+                    correctFixIndex: {
+                      type: Type.INTEGER,
+                      enum: [0, 1, 2],
+                    },
+                  },
+                },
+              },
+              bossFight: {
+                type: Type.ARRAY,
+                minItems: 3,
+                maxItems: 3,
+                items: {
+                  type: Type.OBJECT,
+                  required: ["scenario", "question", "options", "correctIndex"],
+                  properties: {
+                    scenario: { type: Type.STRING },
+                    question: { type: Type.STRING },
+                    options: {
+                      type: Type.ARRAY,
+                      minItems: 4,
+                      maxItems: 4,
+                      items: { type: Type.STRING },
+                    },
+                    correctIndex: {
+                      type: Type.INTEGER,
+                      enum: [0, 1, 2, 3],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    edges: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        required: ["id", "source", "target"],
+        properties: {
+          id: { type: Type.STRING },
+          source: { type: Type.STRING },
+          target: { type: Type.STRING },
+        },
+      },
+    },
+  },
+};
+
+class ExtractionError extends Error {
+  status: number;
+  constructor(message: string, status = 422) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function extractTextFromYoutube(urlOrId: string): Promise<string> {
+  try {
+    const segments = await YoutubeTranscript.fetchTranscript(urlOrId);
+    const joined = segments
+      .map((s) => s.text.trim())
+      .filter(Boolean)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!joined) {
+      throw new ExtractionError(
+        "The YouTube video returned an empty transcript. Try pasting notes or a different video with captions enabled.",
+        422,
+      );
+    }
+    return joined;
+  } catch (error) {
+    if (error instanceof ExtractionError) throw error;
+    const message =
+      error instanceof Error ? error.message : "Failed to fetch transcript.";
+    throw new ExtractionError(
+      `Could not extract YouTube transcript: ${message}`,
+      422,
+    );
+  }
+}
+
+async function extractTextFromPdf(base64Input: string): Promise<string> {
+  const cleaned = base64Input
+    .replace(/^data:application\/pdf;base64,/i, "")
+    .replace(/\s+/g, "");
+
+  if (!cleaned) {
+    throw new ExtractionError("PDF payload is empty.", 400);
+  }
+
+  let buffer: Buffer;
+  try {
+    buffer = Buffer.from(cleaned, "base64");
+  } catch {
+    throw new ExtractionError("Invalid Base64 PDF payload.", 400);
+  }
+
+  if (buffer.length < 5 || buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    throw new ExtractionError(
+      "Uploaded data is not a valid PDF document.",
+      400,
+    );
+  }
+
+  const parser = new PDFParse({ data: new Uint8Array(buffer) });
+  try {
+    const result = await parser.getText();
+    const extracted = result.text.replace(/\s+/g, " ").trim();
+    if (!extracted) {
+      throw new ExtractionError(
+        "No readable text was found in this PDF (it may be scanned images).",
+        422,
+      );
+    }
+    return extracted;
+  } catch (error) {
+    if (error instanceof ExtractionError) throw error;
+    const message =
+      error instanceof Error ? error.message : "Could not parse PDF.";
+    throw new ExtractionError(`Invalid PDF file: ${message}`, 422);
+  } finally {
+    await parser.destroy().catch(() => undefined);
+  }
+}
+
+function buildGeminiPrompt(
+  sourceType: "youtube" | "pdf" | "text",
+  sourceText: string,
+): string {
+  return `You are an expert instructional designer building a Concept Dependency Graph and 3 arcade mini-games per concept for a live classroom learning app called Lecturade.
+
+Analyze the lecture content below and return ONLY valid JSON matching the requested schema.
+
+Requirements:
+1. Create between 6 and 8 connected concept nodes ("nodes") ordered from foundational concepts to advanced concepts.
+2. Every node must have:
+   - "id": short kebab-case unique ID (e.g., "concept-1", "backprop")
+   - "title": concise concept title (2-5 words)
+   - "summary": crisp 1-2 sentence explanation for students
+   - "prerequisiteIds": array of parent node IDs that must be understood first (empty [] for root concepts; must form a valid DAG with no cycles)
+   - "masteryStatus": always "unplayed"
+   - "games":
+     - "conceptClash": EXACTLY 4 distinct { "term", "definition" } pairs (short, crisp definitions <= 14 words)
+     - "mythBuster": EXACTLY 3 misconception challenges { "statement", "flawedSegment", "explanation", "fixOptions": [3 strings], "correctFixIndex": 0|1|2 }. IMPORTANT: "flawedSegment" MUST appear verbatim as an exact substring inside "statement".
+     - "bossFight": EXACTLY 3 applied scenario MCQs { "scenario", "question", "options": [4 strings], "correctIndex": 0|1|2|3 }
+3. "edges": create one edge { "id": "e-<source>-<target>", "source": "<prereqId>", "target": "<nodeId>" } for every prerequisite relationship so the graph matches prerequisiteIds.
+4. Set "sourceType" to "${sourceType}" and "title" to a clear lecture title.
+
+Lecture Content:
+"""
+${sourceText.slice(0, MAX_SOURCE_CHARS)}
+"""`;
+}
+
+function normalizeGraph(
+  raw: LectureGraph,
+  sourceType: "youtube" | "pdf" | "text",
+): LectureGraph {
+  const validNodeIds = new Set(raw.nodes.map((n) => n.id));
+  const nodes = raw.nodes.map((node) => ({
+    ...node,
+    prerequisiteIds: node.prerequisiteIds.filter(
+      (id) => id !== node.id && validNodeIds.has(id),
+    ),
+    masteryStatus: "unplayed" as const,
+  }));
+
+  const edgeMap = new Map<string, { id: string; source: string; target: string }>();
+  for (const node of nodes) {
+    for (const prereqId of node.prerequisiteIds) {
+      const edgeId = `e-${prereqId}-${node.id}`;
+      edgeMap.set(edgeId, {
+        id: edgeId,
+        source: prereqId,
+        target: node.id,
+      });
+    }
+  }
+
+  return LectureGraphSchema.parse({
+    title: raw.title,
+    sourceType,
+    nodes,
+    edges: Array.from(edgeMap.values()),
+  });
+}
+
+export async function POST(request: Request) {
+  try {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 },
+      );
+    }
+
+    const parsedBody = GenerateRequestSchema.safeParse(body);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        {
+          error:
+            parsedBody.error.issues[0]?.message ??
+            "Invalid request payload. Expected { type, content }.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!geminiApiKey) {
+      return NextResponse.json(
+        { error: "Server configuration error: GEMINI_API_KEY is not set." },
+        { status: 500 },
+      );
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return NextResponse.json(
+        {
+          error:
+            "Server configuration error: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not set.",
+        },
+        { status: 500 },
+      );
+    }
+
+    const { type, content } = parsedBody.data;
+    let sourceText = "";
+
+    if (type === "youtube") {
+      sourceText = await extractTextFromYoutube(content);
+    } else if (type === "pdf") {
+      sourceText = await extractTextFromPdf(content);
+    } else {
+      if (content.length < 30) {
+        return NextResponse.json(
+          {
+            error:
+              "Please provide at least 30 characters of lecture notes to generate a concept graph.",
+          },
+          { status: 400 },
+        );
+      }
+      sourceText = content;
+    }
+
+    const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: buildGeminiPrompt(type, sourceText),
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: GEMINI_GRAPH_RESPONSE_SCHEMA,
+        temperature: 0.3,
+      },
+    });
+
+    const rawText = response.text?.trim();
+    if (!rawText) {
+      return NextResponse.json(
+        { error: "Gemini returned an empty response. Please try again." },
+        { status: 502 },
+      );
+    }
+
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json(
+        { error: "Gemini returned malformed JSON. Please try again." },
+        { status: 502 },
+      );
+    }
+
+    const validated = LectureGraphSchema.safeParse(rawJson);
+    if (!validated.success) {
+      return NextResponse.json(
+        {
+          error: "Generated lecture graph failed schema validation.",
+          details: validated.error.issues.slice(0, 5),
+        },
+        { status: 502 },
+      );
+    }
+
+    const graph = normalizeGraph(validated.data, type);
+    const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+    const { data, error: dbError } = await supabase
+      .from("lectures")
+      .insert({
+        title: graph.title,
+        graph_json: graph,
+      })
+      .select("id")
+      .single();
+
+    if (dbError || !data?.id) {
+      return NextResponse.json(
+        {
+          error: `Failed to save lecture to Supabase: ${
+            dbError?.message ?? "Unknown database error."
+          }`,
+        },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({ id: data.id, graph });
+  } catch (error) {
+    if (error instanceof ExtractionError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status },
+      );
+    }
+
+    const message =
+      error instanceof Error ? error.message : "Unexpected server error.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
