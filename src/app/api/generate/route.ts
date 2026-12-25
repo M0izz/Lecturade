@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { Type } from "@google/genai";
+import { Type, type ContentListUnion } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { YoutubeTranscript } from "youtube-transcript";
-import { PDFParse } from "pdf-parse";
 import { z } from "zod";
 import { generateStructuredJson } from "@/lib/gemini";
 import {
@@ -157,35 +156,38 @@ class ExtractionError extends Error {
   }
 }
 
-async function extractTextFromYoutube(urlOrId: string): Promise<string> {
-  try {
-    const segments = await YoutubeTranscript.fetchTranscript(urlOrId);
-    const joined = segments
-      .map((s) => s.text.trim())
-      .filter(Boolean)
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    if (!joined) {
-      throw new ExtractionError(
-        "The YouTube video returned an empty transcript. Try pasting notes or a different video with captions enabled.",
-        422,
-      );
-    }
-    return joined;
-  } catch (error) {
-    if (error instanceof ExtractionError) throw error;
-    const message =
-      error instanceof Error ? error.message : "Failed to fetch transcript.";
-    throw new ExtractionError(
-      `Could not extract YouTube transcript: ${message}`,
-      422,
-    );
+function normalizeYoutubeUrl(input: string): string {
+  if (/^[A-Za-z0-9_-]{11}$/.test(input)) {
+    return `https://www.youtube.com/watch?v=${input}`;
   }
+  return input;
 }
 
-async function extractTextFromPdf(base64Input: string): Promise<string> {
+async function tryExtractYoutubeTranscript(urlOrId: string): Promise<string | null> {
+  const attempts: Array<() => Promise<{ text: string }[]>> = [
+    () => YoutubeTranscript.fetchTranscript(urlOrId, { lang: "en" }),
+    () => YoutubeTranscript.fetchTranscript(urlOrId),
+  ];
+
+  for (const attempt of attempts) {
+    try {
+      const segments = await attempt();
+      const joined = segments
+        .map((s) => s.text.trim())
+        .filter(Boolean)
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (joined) return joined;
+    } catch {
+      // Try next fallback
+    }
+  }
+
+  return null;
+}
+
+function cleanPdfBase64(base64Input: string): Buffer {
   const cleaned = base64Input
     .replace(/^data:application\/pdf;base64,/i, "")
     .replace(/\s+/g, "");
@@ -208,34 +210,30 @@ async function extractTextFromPdf(base64Input: string): Promise<string> {
     );
   }
 
-  const parser = new PDFParse({ data: new Uint8Array(buffer) });
+  return buffer;
+}
+
+async function tryExtractPdfText(buffer: Buffer): Promise<string | null> {
   try {
-    const result = await parser.getText();
-    const extracted = result.text.replace(/\s+/g, " ").trim();
-    if (!extracted) {
-      throw new ExtractionError(
-        "No readable text was found in this PDF (it may be scanned images).",
-        422,
-      );
+    // Dynamic import avoids crashing serverless cold-start when pdfjs-dist is unused
+    const { PDFParse } = await import("pdf-parse");
+    const parser = new PDFParse({ data: new Uint8Array(buffer) });
+    try {
+      const result = await parser.getText();
+      const extracted = result.text.replace(/\s+/g, " ").trim();
+      return extracted || null;
+    } finally {
+      await parser.destroy().catch(() => undefined);
     }
-    return extracted;
-  } catch (error) {
-    if (error instanceof ExtractionError) throw error;
-    const message =
-      error instanceof Error ? error.message : "Could not parse PDF.";
-    throw new ExtractionError(`Invalid PDF file: ${message}`, 422);
-  } finally {
-    await parser.destroy().catch(() => undefined);
+  } catch {
+    return null;
   }
 }
 
-function buildGeminiPrompt(
-  sourceType: "youtube" | "pdf" | "text",
-  sourceText: string,
-): string {
+function buildGeminiInstructions(sourceType: "youtube" | "pdf" | "text"): string {
   return `You are an expert instructional designer building a Concept Dependency Graph and 3 arcade mini-games per concept for a live classroom learning app called Lecturade.
 
-Analyze the lecture content below and return ONLY valid JSON matching the requested schema.
+Analyze the provided lecture content and return ONLY valid JSON matching the requested schema (in English).
 
 Requirements:
 1. Create between 6 and 8 connected concept nodes ("nodes") ordered from foundational concepts to advanced concepts.
@@ -250,12 +248,7 @@ Requirements:
      - "mythBuster": EXACTLY 3 misconception challenges { "statement", "flawedSegment", "explanation", "fixOptions": [3 strings], "correctFixIndex": 0|1|2 }. IMPORTANT: "flawedSegment" MUST appear verbatim as an exact substring inside "statement".
      - "bossFight": EXACTLY 3 applied scenario MCQs { "scenario", "question", "options": [4 strings], "correctIndex": 0|1|2|3 }
 3. "edges": create one edge { "id": "e-<source>-<target>", "source": "<prereqId>", "target": "<nodeId>" } for every prerequisite relationship so the graph matches prerequisiteIds.
-4. Set "sourceType" to "${sourceType}" and "title" to a clear lecture title.
-
-Lecture Content:
-"""
-${sourceText.slice(0, MAX_SOURCE_CHARS)}
-"""`;
+4. Set "sourceType" to "${sourceType}" and "title" to a clear lecture title.`;
 }
 
 function normalizeGraph(
@@ -357,7 +350,8 @@ export async function POST(request: Request) {
     }
 
     const { type, content } = parsedBody.data;
-    let sourceText = "";
+    const instructions = buildGeminiInstructions(type);
+    let geminiContents: ContentListUnion;
 
     if (type === "youtube") {
       if (content.length > MAX_YOUTUBE_URL_CHARS) {
@@ -375,7 +369,18 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      sourceText = await extractTextFromYoutube(content);
+
+      const transcript = await tryExtractYoutubeTranscript(content);
+      if (transcript) {
+        geminiContents = `${instructions}\n\nLecture Content:\n"""\n${transcript.slice(0, MAX_SOURCE_CHARS)}\n"""`;
+      } else {
+        // Fallback: ask Gemini directly via native YouTube fileUri when scraping is blocked
+        const canonicalUrl = normalizeYoutubeUrl(content);
+        geminiContents = [
+          { fileData: { fileUri: canonicalUrl } },
+          { text: instructions },
+        ];
+      }
     } else if (type === "pdf") {
       if (content.length > MAX_PDF_BASE64_CHARS) {
         return NextResponse.json(
@@ -383,7 +388,23 @@ export async function POST(request: Request) {
           { status: 413 },
         );
       }
-      sourceText = await extractTextFromPdf(content);
+
+      const pdfBuffer = cleanPdfBase64(content);
+      const extractedText = await tryExtractPdfText(pdfBuffer);
+      if (extractedText) {
+        geminiContents = `${instructions}\n\nLecture Content:\n"""\n${extractedText.slice(0, MAX_SOURCE_CHARS)}\n"""`;
+      } else {
+        // Fallback: Gemini native PDF understanding (handles serverless & scanned PDFs)
+        geminiContents = [
+          {
+            inlineData: {
+              mimeType: "application/pdf",
+              data: pdfBuffer.toString("base64"),
+            },
+          },
+          { text: instructions },
+        ];
+      }
     } else {
       if (content.length < 30) {
         return NextResponse.json(
@@ -402,17 +423,28 @@ export async function POST(request: Request) {
           { status: 413 },
         );
       }
-      sourceText = content;
+      geminiContents = `${instructions}\n\nLecture Content:\n"""\n${content.slice(0, MAX_SOURCE_CHARS)}\n"""`;
     }
 
-    const rawText = await generateStructuredJson(
-      geminiApiKey,
-      buildGeminiPrompt(type, sourceText),
-      {
+    let rawText: string;
+    try {
+      rawText = await generateStructuredJson(geminiApiKey, geminiContents, {
         responseSchema: GEMINI_GRAPH_RESPONSE_SCHEMA,
         temperature: 0.3,
-      },
-    );
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (type === "youtube" && (msg.includes("400") || msg.includes("403") || msg.includes("Unable"))) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not read this YouTube video (captions disabled or private video). Try another video or paste raw notes.",
+          },
+          { status: 422 },
+        );
+      }
+      throw error;
+    }
 
     let rawJson: unknown;
     try {

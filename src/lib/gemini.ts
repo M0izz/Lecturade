@@ -1,4 +1,8 @@
-import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
+import {
+  GoogleGenAI,
+  type ContentListUnion,
+  type GenerateContentConfig,
+} from "@google/genai";
 
 const MODEL_FALLBACK_ORDER = [
   "gemini-2.5-flash",
@@ -18,7 +22,7 @@ function isTransientModelOverload(error: unknown): boolean {
 
 export async function generateStructuredJson(
   apiKey: string,
-  contents: string,
+  contents: ContentListUnion,
   config: Omit<GenerateContentConfig, "responseMimeType">,
 ): Promise<string> {
   const ai = new GoogleGenAI({ apiKey });
@@ -32,6 +36,10 @@ export async function generateStructuredJson(
         config: {
           ...config,
           responseMimeType: "application/json",
+          // Disable slow thinking tokens on 2.5-flash so serverless generation stays fast (< 6s)
+          ...(model === "gemini-2.5-flash"
+            ? { thinkingConfig: { thinkingBudget: 0 } }
+            : {}),
         },
       });
       const text = response.text?.trim();

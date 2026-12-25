@@ -157,9 +157,18 @@ export default function HomePage() {
         body: JSON.stringify({ type: activeTab, content }),
       });
 
-      const data = (await res.json()) as { id?: string; error?: string };
+      const raw = await res.text();
+      let data: { id?: string; error?: string } = {};
+      try {
+        data = JSON.parse(raw) as { id?: string; error?: string };
+      } catch {
+        // Non-JSON response (e.g., gateway timeout or server HTML)
+      }
       if (!res.ok || !data.id) {
-        setGenerateError(data.error ?? "Failed to generate lecture graph.");
+        setGenerateError(
+          data.error ??
+            `Server returned HTTP ${res.status}. Please try again.`,
+        );
         return;
       }
 
