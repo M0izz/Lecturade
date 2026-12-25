@@ -158,36 +158,38 @@ export function MythBuster({
 
     return (
       <motion.div
-        initial={{ opacity: 0, scale: 0.94 }}
+        initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="rounded-2xl border border-slate-700 bg-slate-950 p-6 text-center space-y-5"
+        className="rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm space-y-5"
       >
         <motion.div
           initial={{ scale: 0.5, rotate: -10 }}
           animate={{ scale: 1, rotate: 0 }}
           transition={{ type: "spring", stiffness: 260, damping: 16 }}
-          className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-300 border border-amber-400/40 shadow-lg shadow-amber-500/20"
+          className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 border border-amber-200"
         >
-          <Trophy className="h-8 w-8" />
+          <Trophy className="h-7 w-7" />
         </motion.div>
 
-        <div className="space-y-1.5">
-          <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
+        <div className="space-y-1">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-700">
             Myth Buster Complete
           </p>
-          <h3 className="text-4xl font-black text-white">{finalScore}%</h3>
-          <p className="text-sm text-slate-300">
+          <h3 className="font-mono text-4xl font-black text-[#111827]">
+            {finalScore}%
+          </h3>
+          <p className="text-xs text-stone-600 sm:text-sm">
             Busted {correctCount}/{totalRounds} misconceptions cleanly.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2">
           <span
-            className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-bold ${meta.pillClass}`}
+            className={`inline-flex items-center gap-2 rounded-full border px-4 py-1 text-xs font-bold sm:text-sm ${meta.pillClass}`}
           >
             New Status: {meta.label}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-3.5 py-1.5 text-sm font-bold text-amber-200">
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-mono text-xs font-bold text-amber-800 sm:text-sm">
             +{xpEarned} XP
           </span>
         </div>
@@ -206,7 +208,7 @@ export function MythBuster({
           whileTap={{ scale: 0.98 }}
           type="button"
           onClick={onDoneClick}
-          className="w-full rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400"
+          className="w-full rounded-xl bg-[#111827] px-5 py-3 text-sm font-bold text-white transition hover:bg-gray-800"
         >
           Back to Concept Graph
         </motion.button>
@@ -219,20 +221,19 @@ export function MythBuster({
 
   return (
     <div className="space-y-4">
-      {/* HUD */}
-      <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2.5">
+      <div className="rounded-xl border border-stone-200 bg-[#FAF8F5] p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-700">
             <ShieldAlert className="h-4 w-4" />
             <span>{conceptTitle}</span>
           </div>
-          <div className="flex items-center gap-4 text-xs font-bold">
-            <span className="text-slate-300">
-              Round {roundIndex + 1}/{totalRounds}
+          <div className="flex items-center gap-3 text-xs font-bold">
+            <span className="font-mono text-stone-600">
+              {roundIndex + 1}/{totalRounds}
             </span>
             <span
               className={`inline-flex items-center gap-1 font-mono ${
-                secondsLeft <= 10 ? "text-rose-400" : "text-emerald-300"
+                secondsLeft <= 10 ? "text-rose-600" : "text-emerald-700"
               }`}
             >
               <Timer className="h-4 w-4" />
@@ -240,10 +241,10 @@ export function MythBuster({
             </span>
           </div>
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
-              secondsLeft <= 10 ? "bg-rose-500" : "bg-amber-400"
+              secondsLeft <= 10 ? "bg-rose-500" : "bg-amber-500"
             }`}
             style={{ width: `${timePct}%` }}
           />
@@ -259,13 +260,12 @@ export function MythBuster({
           transition={{ duration: 0.2 }}
           className="space-y-4"
         >
-          {/* Statement Box */}
           <motion.div
             animate={flawShake ? { x: [0, -8, 8, -6, 6, 0] } : { x: 0 }}
             transition={{ duration: 0.3 }}
-            className="rounded-2xl border border-slate-700 bg-slate-950 p-4 space-y-3"
+            className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3"
           >
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
               {effectiveFlawSpotted
                 ? "Flawed segment spotted — pick the accurate correction:"
                 : "Step 1: Tap the flawed part of this statement:"}
@@ -282,12 +282,12 @@ export function MythBuster({
                       type="button"
                       disabled={effectiveFlawSpotted}
                       onClick={() => handleSegmentClick(seg.isFlawed)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-left text-sm font-medium transition ${
+                      className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition sm:text-sm ${
                         highlightFlaw
-                          ? "border-rose-400 bg-rose-500/20 text-rose-100 underline decoration-rose-400 decoration-wavy"
+                          ? "border-rose-300 bg-rose-50 text-rose-800 underline decoration-rose-400 decoration-wavy"
                           : effectiveFlawSpotted
-                            ? "border-transparent bg-transparent text-slate-300"
-                            : "border-slate-700 bg-slate-900 text-slate-100 hover:border-amber-400"
+                            ? "border-transparent bg-transparent text-stone-600"
+                            : "border-stone-200 bg-[#FAF8F5] text-[#111827] hover:border-amber-400"
                       }`}
                     >
                       {seg.text}
@@ -297,22 +297,21 @@ export function MythBuster({
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-sm font-medium text-slate-100">
+                <p className="text-sm font-medium text-[#111827]">
                   {currentItem.statement}
                 </p>
-                <p className="inline-block rounded-lg border border-rose-500/60 bg-rose-950/60 px-2.5 py-1 text-xs font-semibold text-rose-200">
+                <p className="inline-block rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
                   Flawed claim: &ldquo;{currentItem.flawedSegment}&rdquo;
                 </p>
               </div>
             )}
           </motion.div>
 
-          {/* Step 2: Fix Options */}
           {effectiveFlawSpotted && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className="space-y-2.5"
+              className="space-y-2"
             >
               {currentItem.fixOptions.map((opt, idx) => {
                 const isChosen = selectedFixIdx === idx;
@@ -331,14 +330,14 @@ export function MythBuster({
                         ? { x: [0, -8, 8, -5, 5, 0] }
                         : { x: 0 }
                     }
-                    className={`w-full rounded-xl border-2 px-4 py-3 text-left text-sm font-semibold transition ${
+                    className={`w-full rounded-xl border-2 px-4 py-3 text-left text-xs font-semibold transition sm:text-sm ${
                       showResult
                         ? isAnswer
-                          ? "border-emerald-400 bg-emerald-950/60 text-emerald-100"
+                          ? "border-emerald-400 bg-emerald-50 text-emerald-900"
                           : isChosen
-                            ? "border-rose-500 bg-rose-950/60 text-rose-100"
-                            : "border-slate-800 bg-slate-950 text-slate-500"
-                        : "border-slate-700 bg-slate-950 text-slate-100 hover:border-amber-400"
+                            ? "border-rose-400 bg-rose-50 text-rose-900"
+                            : "border-stone-200 bg-stone-50 text-stone-400"
+                        : "border-stone-200 bg-white text-[#111827] hover:border-amber-400"
                     }`}
                   >
                     {opt}
@@ -348,28 +347,27 @@ export function MythBuster({
             </motion.div>
           )}
 
-          {/* Explanation & Next */}
           {selectedFixIdx !== null && (
             <motion.div
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               className={`rounded-xl border p-4 space-y-3 ${
                 isCorrectFix
-                  ? "border-emerald-500/50 bg-emerald-950/50"
-                  : "border-rose-500/50 bg-rose-950/50"
+                  ? "border-emerald-200 bg-emerald-50"
+                  : "border-rose-200 bg-rose-50"
               }`}
             >
               <div className="flex items-start gap-2.5">
                 {isCorrectFix ? (
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 ) : (
-                  <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+                  <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />
                 )}
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-white">
+                  <p className="text-sm font-bold text-[#111827]">
                     {isCorrectFix ? "Myth Busted!" : "Not quite — here is why:"}
                   </p>
-                  <p className="text-xs leading-relaxed text-slate-200">
+                  <p className="text-xs leading-relaxed text-stone-700">
                     {currentItem.explanation}
                   </p>
                 </div>
@@ -378,7 +376,7 @@ export function MythBuster({
               <button
                 type="button"
                 onClick={handleNextRound}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-slate-200"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#111827] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-gray-800"
               >
                 <span>
                   {roundIndex + 1 < totalRounds

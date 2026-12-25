@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #020617;
-  --foreground: #f8fafc;
+  --background: #faf8f5;
+  --foreground: #111827;
 }
 
 @theme inline {
@@ -10,6 +10,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-instrument-serif);
 }
 
 body {
@@ -22,15 +23,30 @@ body {
   100% {
     stroke: #ef4444;
     stroke-opacity: 1;
-    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.85));
+    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.55));
   }
   50% {
-    stroke: #f87171;
+    stroke: #f97316;
     stroke-opacity: 0.45;
-    filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.4));
+    filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.25));
   }
 }
 
 .react-flow__edge.blocker-edge .react-flow__edge-path {
   animation: pulseRedStroke 1.2s ease-in-out infinite;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(245, 245, 244, 0.6);
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(168, 162, 158, 0.6);
+  border-radius: 3px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(249, 115, 22, 0.6);
 }

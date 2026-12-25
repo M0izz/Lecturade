@@ -11,7 +11,6 @@ import {
   FileText,
   Gamepad2,
   Loader2,
-  Network,
   Radio,
   Sparkles,
   Trophy,
@@ -19,8 +18,11 @@ import {
   Video,
   Zap,
 } from "lucide-react";
+import { AmbientOrbs } from "@/components/ui/AmbientOrbs";
 import { SAMPLE_LECTURES } from "@/lib/samples";
 import type { LectureSourceType } from "@/lib/schemas";
+
+type LandingMode = "generate" | "join" | "demos";
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -38,13 +40,13 @@ const DEMO_CARDS = [
     id: "sample-1",
     graph: SAMPLE_LECTURES["sample-1"],
     badge: "AI & ML",
-    accent: "from-indigo-500/25 via-indigo-500/10 to-cyan-500/10 border-indigo-400/40 hover:border-indigo-300",
+    accent: "border-orange-200/90 bg-orange-50/70 hover:border-orange-400",
   },
   {
     id: "sample-2",
     graph: SAMPLE_LECTURES["sample-2"],
     badge: "Web Systems",
-    accent: "from-emerald-500/25 via-emerald-500/10 to-teal-500/10 border-emerald-400/40 hover:border-emerald-300",
+    accent: "border-emerald-200/90 bg-emerald-50/70 hover:border-emerald-400",
   },
 ];
 
@@ -65,6 +67,7 @@ const GENERATION_STEPS = [
 
 export default function HomePage() {
   const router = useRouter();
+  const [landingMode, setLandingMode] = useState<LandingMode>("generate");
   const [activeTab, setActiveTab] = useState<LectureSourceType>("youtube");
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [rawNotes, setRawNotes] = useState("");
@@ -181,127 +184,152 @@ export default function HomePage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-slate-950 text-slate-50">
-      {/* Subtle Arcade Ambient Glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 -top-40 h-96 bg-gradient-to-b from-indigo-500/15 via-emerald-500/5 to-transparent blur-3xl"
-      />
+    <div className="relative min-h-screen flex flex-col overflow-hidden text-[#111827]">
+      <AmbientOrbs />
 
-      <header className="relative border-b border-slate-800/90 bg-slate-950/90 backdrop-blur sticky top-0 z-20">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white shadow-lg shadow-indigo-500/25">
-              <Network className="h-5 w-5" />
-            </div>
-            <span className="text-xl font-black tracking-tight text-white">
-              Lecturade
-            </span>
-          </Link>
+      {/* Minimal Top Bar */}
+      <header className="relative z-10 flex h-14 items-center justify-between px-4 sm:px-8">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-stone-200/80 bg-white/75 px-3 py-1 text-xs font-medium text-stone-600 backdrop-blur-md">
+          <Sparkles className="h-3.5 w-3.5 text-orange-500" />
+          Concept Dependency Arcade
+        </span>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/room/TEST?role=host"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/20"
-            >
-              <Radio className="h-3.5 w-3.5" />
-              <span>Live Classroom Demo</span>
-            </Link>
-            <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200">
-              Interactive Mastery Arcade
-            </span>
-          </div>
-        </div>
+        <Link
+          href="/room/TEST?role=host"
+          className="inline-flex items-center gap-1.5 rounded-full border border-stone-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-gray-800 shadow-sm backdrop-blur-md transition hover:border-orange-300 hover:text-orange-600"
+        >
+          <Radio className="h-3.5 w-3.5 text-orange-500" />
+          <span>Host Demo Room</span>
+        </Link>
       </header>
 
-      <main className="relative mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 space-y-12">
-        <section className="grid gap-8 lg:grid-cols-12 lg:items-start">
-          {/* Left: Hero + Generator */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="lg:col-span-7 space-y-6"
+      {/* Centered Editorial Hero + Single Sleek Glass Card */}
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-6 sm:px-6 sm:py-10">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: "easeOut" }}
+          className="mb-7 text-center space-y-2.5"
+        >
+          <h1
+            className="font-[family-name:var(--font-instrument-serif)] text-6xl sm:text-7xl text-[#111827] tracking-tight"
+            style={{ letterSpacing: "-0.03em" }}
           >
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-xs font-bold text-indigo-200">
-                <Sparkles className="h-3.5 w-3.5" />
-                Powered by Gemini Concept Graphs
-              </div>
-              <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
-                Turn any lecture into a playable{" "}
-                <span className="bg-gradient-to-r from-indigo-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent">
-                  mastery map
-                </span>
-                .
-              </h1>
-              <p className="max-w-2xl text-base text-slate-300 sm:text-lg">
-                Drop a YouTube link, PDF deck, or raw notes. Lecturade maps
-                prerequisite concepts, builds 3 fast arcade mini-games per node,
-                and tracks classroom mastery in real time.
-              </p>
-            </div>
+            Lecturade
+          </h1>
+          <p className="mx-auto max-w-2xl text-sm sm:text-base font-light text-stone-600">
+            Interactive concept dependency graphs &amp; live classroom arcades.
+          </p>
+        </motion.div>
 
-            <form
-              onSubmit={handleGenerateSubmit}
-              className="rounded-2xl border border-slate-800 bg-slate-900/95 p-5 shadow-2xl sm:p-6 space-y-5"
-            >
-              {/* Animated Source Tabs */}
-              <div
-                role="tablist"
-                aria-label="Lecture input type"
-                className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-950 p-1.5 border border-slate-800"
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.08, ease: "easeOut" }}
+          className="w-full max-w-xl rounded-3xl border border-stone-200/80 bg-white/75 p-5 shadow-[0_12px_48px_-12px_rgba(17,24,39,0.08)] backdrop-blur-2xl sm:p-7 space-y-6"
+        >
+          {/* Top Pill-Segmented Navigation */}
+          <div
+            role="tablist"
+            aria-label="Lecturade quick actions"
+            className="grid grid-cols-3 gap-1 rounded-full bg-stone-100/90 p-1 border border-stone-200/60"
+          >
+            {[
+              { id: "generate" as const, label: "Generate Studio" },
+              { id: "join" as const, label: "Join Live Room" },
+              { id: "demos" as const, label: "Instant Demos" },
+            ].map(({ id, label }) => {
+              const active = landingMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setLandingMode(id)}
+                  className={`relative rounded-full px-3 py-2 text-xs font-semibold transition sm:text-sm ${
+                    active
+                      ? "text-[#111827]"
+                      : "text-stone-500 hover:text-gray-800"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="landingModePill"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 rounded-full bg-white shadow-sm border border-stone-200/70"
+                    />
+                  )}
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Mode Panels */}
+          <AnimatePresence mode="wait">
+            {landingMode === "generate" && (
+              <motion.form
+                key="mode-generate"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18 }}
+                onSubmit={handleGenerateSubmit}
+                className="space-y-5"
               >
-                {[
-                  { id: "youtube" as const, label: "YouTube URL", icon: Video },
-                  { id: "pdf" as const, label: "PDF Upload", icon: Upload },
-                  { id: "text" as const, label: "Raw Notes", icon: FileText },
-                ].map(({ id, label, icon: Icon }) => {
-                  const selected = activeTab === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => {
-                        setActiveTab(id);
-                        setGenerateError(null);
-                      }}
-                      className={`relative flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
-                        selected
-                          ? "text-white"
-                          : "text-slate-300 hover:text-white"
-                      }`}
-                    >
-                      {selected && (
-                        <motion.span
-                          layoutId="sourceTabPill"
-                          transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                          className="absolute inset-0 rounded-lg bg-indigo-500 shadow"
-                        />
-                      )}
-                      <Icon className="relative z-10 h-4 w-4 shrink-0" />
-                      <span className="relative z-10">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                {/* Nested Source Type Pills */}
+                <div
+                  role="tablist"
+                  aria-label="Lecture input type"
+                  className="grid grid-cols-3 gap-1.5 rounded-2xl bg-stone-100/70 p-1 border border-stone-200/60"
+                >
+                  {[
+                    { id: "youtube" as const, label: "YouTube", icon: Video },
+                    { id: "pdf" as const, label: "PDF", icon: Upload },
+                    { id: "text" as const, label: "Raw Notes", icon: FileText },
+                  ].map(({ id, label, icon: Icon }) => {
+                    const selected = activeTab === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setActiveTab(id);
+                          setGenerateError(null);
+                        }}
+                        className={`relative flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                          selected
+                            ? "text-white"
+                            : "text-stone-600 hover:text-gray-900"
+                        }`}
+                      >
+                        {selected && (
+                          <motion.span
+                            layoutId="sourceTabPill"
+                            transition={{
+                              type: "spring",
+                              stiffness: 380,
+                              damping: 30,
+                            }}
+                            className="absolute inset-0 rounded-xl bg-[#111827] shadow-sm"
+                          />
+                        )}
+                        <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                        <span className="relative z-10">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {/* Active Input */}
-              <AnimatePresence mode="wait">
+                {/* Source Inputs */}
                 {activeTab === "youtube" && (
-                  <motion.div
-                    key="youtube"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.15 }}
-                    className="space-y-2"
-                  >
+                  <div className="space-y-2">
                     <label
                       htmlFor="youtube-url"
-                      className="block text-sm font-semibold text-slate-200"
+                      className="block text-xs font-semibold uppercase tracking-wider text-stone-500"
                     >
                       YouTube Lecture Link
                     </label>
@@ -311,38 +339,31 @@ export default function HomePage() {
                       value={youtubeUrl}
                       onChange={(e) => setYoutubeUrl(e.target.value)}
                       placeholder="https://www.youtube.com/watch?v=..."
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      className="w-full rounded-xl border border-stone-200 bg-white/90 px-4 py-3 text-sm text-[#111827] placeholder:text-stone-400 focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
                     />
-                    <p className="text-xs text-slate-400">
-                      Requires captions/transcript enabled on the YouTube video.
+                    <p className="text-xs text-stone-500">
+                      Requires captions/transcript enabled on the video.
                     </p>
-                  </motion.div>
+                  </div>
                 )}
 
                 {activeTab === "pdf" && (
-                  <motion.div
-                    key="pdf"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.15 }}
-                    className="space-y-2"
-                  >
+                  <div className="space-y-2">
                     <label
                       htmlFor="pdf-upload"
-                      className="block text-sm font-semibold text-slate-200"
+                      className="block text-xs font-semibold uppercase tracking-wider text-stone-500"
                     >
                       Lecture Slides or Notes (.pdf)
                     </label>
                     <label
                       htmlFor="pdf-upload"
-                      className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-700 bg-slate-950 px-4 py-8 text-center transition hover:border-indigo-400 hover:bg-slate-950/70"
+                      className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-stone-300/90 bg-white/60 px-4 py-7 text-center transition hover:border-orange-400 hover:bg-orange-50/40"
                     >
-                      <Upload className="h-7 w-7 text-indigo-400" />
-                      <span className="text-sm font-semibold text-white">
+                      <Upload className="h-6 w-6 text-orange-500" />
+                      <span className="text-sm font-semibold text-[#111827]">
                         {pdfFileName || "Click to choose a PDF file"}
                       </span>
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-stone-500">
                         Up to 5 MB • Text-based PDFs work best
                       </span>
                       <input
@@ -353,29 +374,22 @@ export default function HomePage() {
                         className="sr-only"
                       />
                     </label>
-                  </motion.div>
+                  </div>
                 )}
 
                 {activeTab === "text" && (
-                  <motion.div
-                    key="text"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.15 }}
-                    className="space-y-2"
-                  >
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor="raw-notes"
-                        className="block text-sm font-semibold text-slate-200"
+                        className="block text-xs font-semibold uppercase tracking-wider text-stone-500"
                       >
-                        Paste Lecture Notes or Transcript
+                        Lecture Notes or Transcript
                       </label>
                       <button
                         type="button"
                         onClick={() => setRawNotes(SAMPLE_NOTES_SNIPPET)}
-                        className="rounded-lg border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1 text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+                        className="rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700 transition hover:bg-orange-100"
                       >
                         Fill Sample Notes
                       </button>
@@ -387,236 +401,221 @@ export default function HomePage() {
                       value={rawNotes}
                       onChange={(e) => setRawNotes(e.target.value)}
                       placeholder="Paste your lecture summary, textbook excerpt, or transcript here..."
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      className="w-full rounded-xl border border-stone-200 bg-white/90 px-4 py-3 text-sm text-[#111827] placeholder:text-stone-400 focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
                     />
-                    <div className="flex justify-between text-[11px] text-slate-400">
+                    <div className="flex justify-between text-[11px] text-stone-500">
                       <span>Minimum 30 characters</span>
                       <span className="font-mono">
                         {rawNotes.length.toLocaleString()} / 25,000
                       </span>
                     </div>
-                  </motion.div>
+                  </div>
                 )}
-              </AnimatePresence>
 
-              {generateError && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-rose-500/50 bg-rose-950/60 px-4 py-3 text-sm text-rose-100"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                  <span>{generateError}</span>
-                </div>
-              )}
-
-              {isGenerating && (
-                <div className="rounded-xl border border-indigo-500/30 bg-slate-950 p-3.5 space-y-2">
-                  {GENERATION_STEPS.map((label, idx) => {
-                    const done = idx < genStepIdx;
-                    const active = idx === genStepIdx;
-                    return (
-                      <div
-                        key={label}
-                        className={`flex items-center gap-2 text-xs font-semibold ${
-                          done
-                            ? "text-emerald-300"
-                            : active
-                              ? "text-indigo-200"
-                              : "text-slate-500"
-                        }`}
-                      >
-                        {done ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                        ) : active ? (
-                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
-                        ) : (
-                          <span className="h-2 w-2 rounded-full bg-slate-700 mx-0.5 shrink-0" />
-                        )}
-                        <span>{label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <motion.button
-                whileHover={isGenerating ? undefined : { scale: 1.01 }}
-                whileTap={isGenerating ? undefined : { scale: 0.99 }}
-                type="submit"
-                disabled={isGenerating}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-5 py-3.5 text-base font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-400 hover:to-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    <span>Building Concept Graph & Mini-Games...</span>
-                  </>
-                ) : (
-                  <>
-                    <Zap className="h-5 w-5" />
-                    <span>Generate Concept Arcade</span>
-                    <ArrowRight className="h-5 w-5" />
-                  </>
+                {generateError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                    <span>{generateError}</span>
+                  </div>
                 )}
-              </motion.button>
-            </form>
-          </motion.div>
 
-          {/* Right: Join Live Room */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: 0.08 }}
-            className="lg:col-span-5 space-y-6"
-          >
-            <form
-              onSubmit={handleJoinRoom}
-              className="rounded-2xl border-2 border-emerald-500/40 bg-slate-900 p-6 shadow-2xl space-y-5"
-            >
-              <div className="flex items-center justify-between">
-                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-300 border border-emerald-500/30">
-                  <Radio className="h-3.5 w-3.5 animate-pulse" />
-                  Student Live Sprint
-                </div>
-                <span className="text-xs font-medium text-slate-400">
-                  Zero sign-up
-                </span>
-              </div>
+                {isGenerating && (
+                  <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-3.5 space-y-2">
+                    {GENERATION_STEPS.map((label, idx) => {
+                      const done = idx < genStepIdx;
+                      const active = idx === genStepIdx;
+                      return (
+                        <div
+                          key={label}
+                          className={`flex items-center gap-2 text-xs font-semibold ${
+                            done
+                              ? "text-emerald-700"
+                              : active
+                                ? "text-orange-700"
+                                : "text-stone-400"
+                          }`}
+                        >
+                          {done ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          ) : active ? (
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-orange-500" />
+                          ) : (
+                            <span className="mx-0.5 h-2 w-2 shrink-0 rounded-full bg-stone-300" />
+                          )}
+                          <span>{label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
-              <div className="space-y-1.5">
-                <h2 className="text-2xl font-bold text-white">
-                  Join Live Room
-                </h2>
-                <p className="text-sm text-slate-300">
-                  Enter the 4-digit room code displayed on your instructor&apos;s
-                  screen (or try <code className="font-mono text-emerald-300">TEST</code>).
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <label
-                  htmlFor="room-code"
-                  className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+                <motion.button
+                  whileHover={isGenerating ? undefined : { scale: 1.01 }}
+                  whileTap={isGenerating ? undefined : { scale: 0.99 }}
+                  type="submit"
+                  disabled={isGenerating}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F97316] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-500/25 transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
                 >
-                  4-Digit Room Code
-                </label>
-                <input
-                  id="room-code"
-                  type="text"
-                  inputMode="text"
-                  maxLength={4}
-                  value={roomCode}
-                  onChange={(e) => {
-                    setRoomCode(e.target.value.toUpperCase());
-                    setRoomError(null);
-                  }}
-                  placeholder="4821"
-                  className="w-full rounded-xl border-2 border-slate-700 bg-slate-950 px-4 py-4 text-center font-mono text-3xl font-extrabold tracking-[0.45em] text-white placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
-                />
-              </div>
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Building Concept Arcade...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="h-4 w-4" />
+                      <span>Generate Concept Arcade</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </motion.button>
+              </motion.form>
+            )}
 
-              {roomError && (
-                <p role="alert" className="text-sm font-medium text-rose-300">
-                  {roomError}
-                </p>
-              )}
-
-              <motion.button
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.99 }}
-                type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-base font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
+            {landingMode === "join" && (
+              <motion.form
+                key="mode-join"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18 }}
+                onSubmit={handleJoinRoom}
+                className="space-y-5"
               >
-                <span>Join Room</span>
-                <ArrowRight className="h-5 w-5" />
-              </motion.button>
-            </form>
-
-            {/* Quick Feature Highlights */}
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-                Why Students & Teachers Love It
-              </h3>
-              <ul className="space-y-2.5 text-sm text-slate-300">
-                <li className="flex items-start gap-2.5">
-                  <span className="mt-1.5 h-2 w-2 rounded-full bg-rose-400 shrink-0" />
-                  <span>
-                    <strong className="text-white">Blocker Detection:</strong>{" "}
-                    Red nodes automatically pulse downstream dependencies so you
-                    fix root gaps first.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <span className="mt-1.5 h-2 w-2 rounded-full bg-amber-400 shrink-0" />
-                  <span>
-                    <strong className="text-white">60s Arcade Drills:</strong>{" "}
-                    Concept Clash, Myth Buster, and Boss Fight with XP & streaks.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <span className="mt-1.5 h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
-                  <span>
-                    <strong className="text-white">Live Heatmap:</strong>{" "}
-                    Instructors spot class bottlenecks in under 500ms.
-                  </span>
-                </li>
-              </ul>
-            </div>
-          </motion.div>
-        </section>
-
-        {/* Try Instant Demo Section */}
-        <section className="space-y-5 border-t border-slate-800/80 pt-10">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="text-2xl font-bold text-white">
-                Try Instant Demo
-              </h2>
-              <p className="text-sm text-slate-300">
-                Jump straight into a pre-built interactive concept graph with no
-                API key or upload required.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-5 md:grid-cols-2">
-            {DEMO_CARDS.map(({ id, graph, badge, accent }) => (
-              <Link
-                key={id}
-                href={`/studio/${id}`}
-                className={`group rounded-2xl border bg-gradient-to-br ${accent} p-6 transition hover:-translate-y-0.5 hover:shadow-2xl`}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-block rounded-full border border-white/15 bg-slate-950/70 px-3 py-0.5 text-xs font-semibold text-slate-100">
-                        {badge}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-200">
-                        <Trophy className="h-3 w-3" />
-                        +{graph.nodes.length * 100} XP
-                      </span>
-                    </div>
-                    <h3 className="text-xl font-bold text-white group-hover:text-indigo-200 transition">
-                      {graph.title}
-                    </h3>
-                    <p className="text-sm text-slate-200">
-                      {graph.nodes.length} interconnected concept nodes •{" "}
-                      {graph.nodes.length * 3} arcade mini-games ready
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-[#111827]">
+                      Join a Live Classroom Sprint
+                    </h2>
+                    <p className="text-xs text-stone-500">
+                      Enter the 4-character room code from your instructor&apos;s
+                      screen (or try{" "}
+                      <code className="font-mono font-semibold text-orange-600">
+                        TEST
+                      </code>
+                      ).
                     </p>
                   </div>
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-950/80 text-white border border-white/15 group-hover:bg-indigo-500 transition">
-                    <Gamepad2 className="h-5 w-5" />
-                  </div>
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    No sign-up
+                  </span>
                 </div>
-                <div className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-white">
-                  <span>Open Studio</span>
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+
+                <div className="space-y-2">
+                  <label
+                    htmlFor="room-code"
+                    className="block text-xs font-semibold uppercase tracking-wider text-stone-500"
+                  >
+                    4-Digit Room Code
+                  </label>
+                  <input
+                    id="room-code"
+                    type="text"
+                    inputMode="text"
+                    maxLength={4}
+                    value={roomCode}
+                    onChange={(e) => {
+                      setRoomCode(e.target.value.toUpperCase());
+                      setRoomError(null);
+                    }}
+                    placeholder="4821"
+                    className="w-full rounded-2xl border border-stone-200 bg-white/90 px-4 py-4 text-center font-mono text-3xl font-extrabold tracking-[0.45em] text-[#111827] placeholder:text-stone-300 focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+                  />
                 </div>
-              </Link>
-            ))}
-          </div>
-        </section>
+
+                {roomError && (
+                  <p role="alert" className="text-xs font-semibold text-rose-600">
+                    {roomError}
+                  </p>
+                )}
+
+                <motion.button
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#111827] px-5 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-gray-800 sm:text-base"
+                >
+                  <span>Join Live Room</span>
+                  <ArrowRight className="h-4 w-4" />
+                </motion.button>
+              </motion.form>
+            )}
+
+            {landingMode === "demos" && (
+              <motion.div
+                key="mode-demos"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18 }}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                    Pre-Built Studios (Zero Setup)
+                  </p>
+                  <span className="text-xs text-stone-500">
+                    18 challenges each
+                  </span>
+                </div>
+
+                <div className="grid gap-3">
+                  {DEMO_CARDS.map(({ id, graph, badge, accent }) => (
+                    <Link
+                      key={id}
+                      href={`/studio/${id}`}
+                      className={`group flex items-center justify-between gap-4 rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:shadow-md ${accent}`}
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-white/90 border border-stone-200 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700">
+                            {badge}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 border border-amber-200 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800">
+                            <Trophy className="h-3 w-3" />+{graph.nodes.length * 100} XP
+                          </span>
+                        </div>
+                        <h3 className="text-base font-bold text-[#111827] group-hover:text-orange-600 transition">
+                          {graph.title}
+                        </h3>
+                        <p className="text-xs text-stone-600">
+                          {graph.nodes.length} interconnected concept nodes •{" "}
+                          {graph.nodes.length * 3} mini-games
+                        </p>
+                      </div>
+
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white border border-stone-200 text-[#111827] shadow-sm transition group-hover:bg-[#F97316] group-hover:text-white group-hover:border-orange-500">
+                        <Gamepad2 className="h-5 w-5" />
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+
+        {/* Subtle 1-line Quick Switch Footer */}
+        <p className="mt-6 text-center text-xs text-stone-500">
+          Want to preview right now?{" "}
+          <Link
+            href="/studio/sample-1"
+            className="font-semibold text-orange-600 hover:underline"
+          >
+            Launch Intro to Neural Networks
+          </Link>{" "}
+          or{" "}
+          <Link
+            href="/studio/sample-2"
+            className="font-semibold text-orange-600 hover:underline"
+          >
+            HTTP &amp; REST APIs
+          </Link>
+          .
+        </p>
       </main>
     </div>
   );

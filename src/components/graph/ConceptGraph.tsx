@@ -14,14 +14,19 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { motion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, Play, Sparkles } from "lucide-react";
-import { MASTERY_XP } from "@/lib/mastery";
+import { MASTERY_META, MASTERY_XP } from "@/lib/mastery";
 import type { ConceptNode, LectureEdge, MasteryStatus } from "@/lib/schemas";
 
 export interface ConceptFlowNodeData extends Record<string, unknown> {
   concept: ConceptNode;
   blockedByTitles: string[];
   isVertical: boolean;
+  layerIndex: number;
+  isSelected: boolean;
+  isHighlighted: boolean;
+  isDimmed: boolean;
   onPlay: (concept: ConceptNode) => void;
 }
 
@@ -32,54 +37,74 @@ const MASTERY_STYLES: Record<
   {
     label: string;
     badgeClass: string;
-    cardBorderClass: string;
+    cardClass: string;
     dotClass: string;
   }
 > = {
   unplayed: {
     label: "Unplayed",
-    badgeClass: "bg-slate-800 text-slate-200 border-slate-600",
-    cardBorderClass: "border-slate-700 hover:border-indigo-400",
+    badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
+    cardClass: "border-stone-200/90 bg-white/90 hover:border-orange-300",
     dotClass: "bg-slate-400",
   },
   red: {
     label: "Blocker",
-    badgeClass: "bg-rose-950 text-rose-200 border-rose-500/70",
-    cardBorderClass:
-      "border-rose-500 shadow-[0_0_26px_rgba(239,68,68,0.3)] hover:border-rose-400",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    cardClass:
+      "border-rose-400 bg-rose-50/95 shadow-[0_8px_28px_-8px_rgba(239,68,68,0.28)] hover:border-rose-500",
     dotClass: "bg-rose-500",
   },
   yellow: {
     label: "Shaky",
-    badgeClass: "bg-amber-950 text-amber-200 border-amber-500/70",
-    cardBorderClass:
-      "border-amber-500/80 shadow-[0_0_18px_rgba(245,158,11,0.2)] hover:border-amber-400",
-    dotClass: "bg-amber-400",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+    cardClass:
+      "border-amber-300 bg-amber-50/90 shadow-[0_8px_24px_-8px_rgba(245,158,11,0.2)] hover:border-amber-400",
+    dotClass: "bg-amber-500",
   },
   green: {
     label: "Mastered",
-    badgeClass: "bg-emerald-950 text-emerald-200 border-emerald-500/70",
-    cardBorderClass:
-      "border-emerald-500/80 shadow-[0_0_22px_rgba(16,185,129,0.25)] hover:border-emerald-400",
-    dotClass: "bg-emerald-400",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    cardClass:
+      "border-emerald-300 bg-emerald-50/90 shadow-[0_8px_24px_-8px_rgba(16,185,129,0.2)] hover:border-emerald-400",
+    dotClass: "bg-emerald-500",
   },
 };
 
 function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
-  const { concept, blockedByTitles, isVertical, onPlay } = data;
+  const {
+    concept,
+    blockedByTitles,
+    isVertical,
+    layerIndex,
+    isSelected,
+    isHighlighted,
+    isDimmed,
+    onPlay,
+  } = data;
   const style = MASTERY_STYLES[concept.masteryStatus];
   const hasBlocker = blockedByTitles.length > 0;
   const earnedXp = MASTERY_XP[concept.masteryStatus];
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0, x: -12 }}
+      animate={{ opacity: isDimmed ? 0.45 : 1, x: 0 }}
+      transition={{ duration: 0.35, delay: Math.min(layerIndex * 0.1, 0.6) }}
       onClick={() => onPlay(concept)}
-      className={`w-[264px] sm:w-[276px] cursor-pointer rounded-2xl border-2 bg-slate-900 p-4 text-left text-slate-50 shadow-xl transition duration-150 hover:-translate-y-0.5 ${style.cardBorderClass}`}
+      className={`w-[264px] sm:w-[276px] cursor-pointer rounded-2xl border-2 p-4 text-left text-[#111827] backdrop-blur-xl shadow-sm transition duration-150 hover:-translate-y-0.5 hover:shadow-md ${
+        style.cardClass
+      } ${
+        isSelected
+          ? "ring-2 ring-[#F97316] ring-offset-2 ring-offset-[#FAF8F5]"
+          : isHighlighted
+            ? "ring-2 ring-orange-300/80"
+            : ""
+      }`}
     >
       <Handle
         type="target"
         position={isVertical ? Position.Top : Position.Left}
-        className="!h-3 !w-3 !border-2 !border-slate-950 !bg-slate-400"
+        className="!h-3 !w-3 !border-2 !border-white !bg-stone-400"
       />
 
       <div className="flex items-start justify-between gap-2">
@@ -92,12 +117,12 @@ function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
           </span>
 
           {earnedXp > 0 ? (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 px-2 py-0.5 text-[10px] font-bold text-indigo-200">
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-50 border border-orange-200 px-2 py-0.5 font-mono text-[10px] font-bold text-orange-700">
               +{earnedXp} XP
             </span>
           ) : (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
-              <Sparkles className="h-2.5 w-2.5" />
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-stone-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-stone-500">
+              <Sparkles className="h-2.5 w-2.5 text-orange-500" />
               100 XP
             </span>
           )}
@@ -109,7 +134,7 @@ function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
             e.stopPropagation();
             onPlay(concept);
           }}
-          className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1 text-xs font-bold text-white shadow transition hover:bg-indigo-400"
+          className="inline-flex items-center gap-1 rounded-lg bg-[#F97316] px-2.5 py-1 text-xs font-bold text-white shadow-sm transition hover:bg-orange-600"
         >
           {concept.masteryStatus === "green" ? (
             <CheckCircle2 className="h-3 w-3" />
@@ -120,16 +145,16 @@ function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
         </button>
       </div>
 
-      <h3 className="mt-2.5 text-base font-bold leading-snug text-white">
+      <h3 className="mt-2.5 text-base font-bold leading-snug text-[#111827]">
         {concept.title}
       </h3>
-      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-300">
+      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-600">
         {concept.summary}
       </p>
 
       {hasBlocker && (
-        <div className="mt-3 flex items-start gap-1.5 rounded-xl border border-rose-500/60 bg-rose-950/80 px-2.5 py-2 text-[11px] font-semibold text-rose-100">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+        <div className="mt-3 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-100/80 px-2.5 py-2 text-[11px] font-semibold text-rose-800">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
           <span>Fix prerequisite: {blockedByTitles[0]} first</span>
         </div>
       )}
@@ -137,9 +162,9 @@ function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
       <Handle
         type="source"
         position={isVertical ? Position.Bottom : Position.Right}
-        className="!h-3 !w-3 !border-2 !border-slate-950 !bg-indigo-400"
+        className="!h-3 !w-3 !border-2 !border-white !bg-[#F97316]"
       />
-    </div>
+    </motion.div>
   );
 }
 
@@ -199,15 +224,49 @@ function computeTopologicalLayers(
   return layers;
 }
 
+function getAncestorIds(
+  selectedNodeId: string | null | undefined,
+  concepts: ConceptNode[],
+  edges: LectureEdge[],
+): Set<string> {
+  const ancestors = new Set<string>();
+  if (!selectedNodeId) return ancestors;
+
+  const parentsMap = new Map<string, Set<string>>();
+  for (const c of concepts) {
+    parentsMap.set(c.id, new Set(c.prerequisiteIds));
+  }
+  for (const e of edges) {
+    if (!parentsMap.has(e.target)) parentsMap.set(e.target, new Set());
+    parentsMap.get(e.target)?.add(e.source);
+  }
+
+  const queue = [selectedNodeId];
+  ancestors.add(selectedNodeId);
+
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const parent of parentsMap.get(curr) ?? []) {
+      if (!ancestors.has(parent)) {
+        ancestors.add(parent);
+        queue.push(parent);
+      }
+    }
+  }
+  return ancestors;
+}
+
 interface ConceptGraphProps {
   concepts: ConceptNode[];
   edges: LectureEdge[];
+  selectedNodeId?: string | null;
   onSelectNode: (concept: ConceptNode) => void;
 }
 
 export function ConceptGraph({
   concepts,
   edges,
+  selectedNodeId,
   onSelectNode,
 }: ConceptGraphProps) {
   const [isMobile, setIsMobile] = useState(false);
@@ -221,9 +280,20 @@ export function ConceptGraph({
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  const masteryCounts = useMemo(() => {
+    return {
+      green: concepts.filter((c) => c.masteryStatus === "green").length,
+      yellow: concepts.filter((c) => c.masteryStatus === "yellow").length,
+      red: concepts.filter((c) => c.masteryStatus === "red").length,
+      unplayed: concepts.filter((c) => c.masteryStatus === "unplayed").length,
+    };
+  }, [concepts]);
+
   const { flowNodes, flowEdges } = useMemo(() => {
     const conceptById = new Map(concepts.map((c) => [c.id, c]));
     const layers = computeTopologicalLayers(concepts, edges);
+    const highlightedSet = getAncestorIds(selectedNodeId, concepts, edges);
+    const hasSelection = Boolean(selectedNodeId && highlightedSet.size > 0);
 
     const grouped = new Map<number, ConceptNode[]>();
     for (const concept of concepts) {
@@ -254,9 +324,14 @@ export function ConceptGraph({
           )
           .map((parent) => parent.title);
 
+        const isSelected = concept.id === selectedNodeId;
+        const isHighlighted = hasSelection && highlightedSet.has(concept.id);
+        const isDimmed = hasSelection && !isHighlighted;
+
         positionedNodes.push({
           id: concept.id,
           type: "concept",
+          zIndex: isSelected ? 20 : 12,
           position: isMobile
             ? {
                 x: offset * X_SPACING_MOBILE,
@@ -270,6 +345,10 @@ export function ConceptGraph({
             concept,
             blockedByTitles,
             isVertical: isMobile,
+            layerIndex,
+            isSelected,
+            isHighlighted,
+            isDimmed,
             onPlay: onSelectNode,
           },
         });
@@ -303,21 +382,33 @@ export function ConceptGraph({
     const styledEdges: Edge[] = Array.from(edgeById.values()).map((edge) => {
       const sourceConcept = conceptById.get(edge.source);
       const isRedBlocker = sourceConcept?.masteryStatus === "red";
+      const isAncestorEdge =
+        hasSelection &&
+        highlightedSet.has(edge.source) &&
+        highlightedSet.has(edge.target);
+
+      const strokeColor = isRedBlocker
+        ? "#ef4444"
+        : isAncestorEdge
+          ? "#f97316"
+          : "#cbd5e1";
 
       return {
         id: edge.id,
         source: edge.source,
         target: edge.target,
         type: "smoothstep",
-        animated: isRedBlocker,
+        animated: isRedBlocker || isAncestorEdge,
         className: isRedBlocker ? "blocker-edge" : undefined,
-        zIndex: isRedBlocker ? 10 : 1,
-        style: isRedBlocker
-          ? { stroke: "#ef4444", strokeWidth: 3 }
-          : { stroke: "#64748b", strokeWidth: 2 },
+        zIndex: isRedBlocker || isAncestorEdge ? 10 : 1,
+        style: {
+          stroke: strokeColor,
+          strokeWidth: isRedBlocker || isAncestorEdge ? 3 : 2,
+          opacity: hasSelection && !isAncestorEdge && !isRedBlocker ? 0.35 : 1,
+        },
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: isRedBlocker ? "#ef4444" : "#64748b",
+          color: strokeColor,
           width: 18,
           height: 18,
         },
@@ -325,27 +416,42 @@ export function ConceptGraph({
     });
 
     return { flowNodes: positionedNodes, flowEdges: styledEdges };
-  }, [concepts, edges, isMobile, onSelectNode]);
+  }, [concepts, edges, isMobile, selectedNodeId, onSelectNode]);
 
   return (
     <div
-      className="relative h-full min-h-[440px] sm:min-h-[560px] w-full rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden"
+      className="relative h-full min-h-[440px] sm:min-h-[540px] w-full rounded-2xl border border-stone-200/80 bg-white/60 backdrop-blur-xl shadow-sm overflow-hidden"
       style={{ width: "100%", height: "100%", minHeight: "440px" }}
     >
-      <div className="pointer-events-none absolute top-3 left-3 z-10 hidden sm:flex items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/90 px-3 py-1.5 text-[11px] font-semibold text-slate-300 backdrop-blur">
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-slate-400" /> Unplayed
-        </span>
-        <span className="inline-flex items-center gap-1 text-rose-300">
-          <span className="h-2 w-2 rounded-full bg-rose-500" /> Blocker
-        </span>
-        <span className="inline-flex items-center gap-1 text-amber-300">
-          <span className="h-2 w-2 rounded-full bg-amber-400" /> Shaky
-        </span>
-        <span className="inline-flex items-center gap-1 text-emerald-300">
-          <span className="h-2 w-2 rounded-full bg-emerald-400" /> Mastered
-        </span>
-      </div>
+      {/* Floating Bottom-Center Mastery Pill */}
+      {concepts.length > 0 && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10">
+          <div className="flex items-center gap-3 rounded-full border border-stone-200/90 bg-white/90 px-4 py-1.5 shadow-sm backdrop-blur-md">
+            {(
+              [
+                { key: "green", count: masteryCounts.green },
+                { key: "yellow", count: masteryCounts.yellow },
+                { key: "red", count: masteryCounts.red },
+                { key: "unplayed", count: masteryCounts.unplayed },
+              ] as const
+            ).map(({ key, count }) => (
+              <div
+                key={key}
+                className="flex items-center gap-1.5"
+                title={MASTERY_META[key].label}
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: MASTERY_META[key].dotColor }}
+                />
+                <span className="font-mono text-xs font-semibold text-stone-700">
+                  {count}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <ReactFlowProvider>
         <ReactFlow
@@ -363,10 +469,10 @@ export function ConceptGraph({
           minZoom={0.15}
           maxZoom={1.5}
         >
-          <Background color="#1e293b" gap={24} size={1.5} />
+          <Background color="#d6d3d1" gap={24} size={1.5} />
           <Controls
             showInteractive={false}
-            className="!bg-slate-900 !border-slate-700 !text-slate-100 [&>button]:!bg-slate-900 [&>button]:!border-slate-700 [&>button]:!fill-slate-100 hover:[&>button]:!bg-slate-800"
+            className="!bg-white/90 !border-stone-200 !text-stone-700 !shadow-sm [&>button]:!bg-white/90 [&>button]:!border-stone-200 [&>button]:!fill-stone-700 hover:[&>button]:!bg-stone-100"
           />
         </ReactFlow>
       </ReactFlowProvider>

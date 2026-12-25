@@ -46,26 +46,30 @@ export function calculateXpAndRank(nodes: ConceptNode[]): {
 
 export const MASTERY_META: Record<
   MasteryStatus,
-  { label: string; colorClass: string; pillClass: string }
+  { label: string; colorClass: string; pillClass: string; dotColor: string }
 > = {
   unplayed: {
     label: "Unplayed",
-    colorClass: "text-slate-300",
-    pillClass: "bg-slate-800 text-slate-200 border-slate-600",
+    colorClass: "text-stone-600",
+    pillClass: "bg-stone-100 text-stone-700 border-stone-200",
+    dotColor: "#94a3b8",
   },
   red: {
     label: "Blocker",
-    colorClass: "text-rose-300",
-    pillClass: "bg-rose-950 text-rose-200 border-rose-500/70",
+    colorClass: "text-rose-700",
+    pillClass: "bg-rose-50 text-rose-700 border-rose-200",
+    dotColor: "#ef4444",
   },
   yellow: {
     label: "Shaky",
-    colorClass: "text-amber-300",
-    pillClass: "bg-amber-950 text-amber-200 border-amber-500/70",
+    colorClass: "text-amber-800",
+    pillClass: "bg-amber-50 text-amber-800 border-amber-200",
+    dotColor: "#f59e0b",
   },
   green: {
     label: "Mastered",
-    colorClass: "text-emerald-300",
-    pillClass: "bg-emerald-950 text-emerald-200 border-emerald-500/70",
+    colorClass: "text-emerald-700",
+    pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    dotColor: "#10b981",
   },
 };

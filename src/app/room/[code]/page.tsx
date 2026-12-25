@@ -20,31 +20,29 @@ import {
   Check,
   Copy,
   Crown,
-  Flame,
   LayoutGrid,
   Loader2,
   Network,
   Play,
   Radio,
-  ShieldAlert,
   Sparkles,
-  Swords,
   Trophy,
   Users,
   Volume2,
   VolumeX,
   X,
-  Zap,
 } from "lucide-react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { BossFight } from "@/components/games/BossFight";
-import { ConceptClash } from "@/components/games/ConceptClash";
-import { MythBuster } from "@/components/games/MythBuster";
 import { ConceptGraph } from "@/components/graph/ConceptGraph";
 import {
   LiveHeatmap,
   type StudentProgressRecord,
 } from "@/components/room/LiveHeatmap";
+import {
+  StudioSidePanel,
+  type GameType,
+} from "@/components/studio/StudioSidePanel";
+import { AmbientOrbs } from "@/components/ui/AmbientOrbs";
 import {
   calculateXpAndRank,
   MASTERY_META,
@@ -65,8 +63,6 @@ import {
 import { isSfxMuted, setSfxMuted } from "@/lib/sound";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
-type GameType = "conceptClash" | "mythBuster" | "bossFight";
-
 interface PresenceParticipant {
   clientId: string;
   role: "host" | "student";
@@ -79,40 +75,6 @@ type LocalChannelEvent =
   | { type: "presence_leave"; clientId: string }
   | { type: "sync_request" }
   | { type: "score_update"; payload: RoomScoreBroadcast };
-
-const GAME_OPTIONS: {
-  key: GameType;
-  title: string;
-  subtitle: string;
-  duration: string;
-  icon: typeof Zap;
-  accent: string;
-}[] = [
-  {
-    key: "conceptClash",
-    title: "Concept Clash",
-    subtitle: "45s speed-match pairing terms & definitions.",
-    duration: "45s",
-    icon: Zap,
-    accent: "border-indigo-500/50 bg-indigo-950/50 hover:border-indigo-400",
-  },
-  {
-    key: "mythBuster",
-    title: "Myth Buster",
-    subtitle: "Spot the flaw & pick the accurate fix across 3 rounds.",
-    duration: "< 60s",
-    icon: ShieldAlert,
-    accent: "border-amber-500/50 bg-amber-950/40 hover:border-amber-400",
-  },
-  {
-    key: "bossFight",
-    title: "Boss Fight",
-    subtitle: "3-stage rapid-fire scenario battle vs Boss HP.",
-    duration: "< 60s",
-    icon: Swords,
-    accent: "border-rose-500/50 bg-rose-950/40 hover:border-rose-400",
-  },
-];
 
 function getHostProgressKey(roomCode: string): string {
   return `lecturade:host-progress:${roomCode}`;
@@ -135,9 +97,7 @@ function buildFallbackReviewScript(node: ConceptNode): ReviewScript {
     coldCallQuestion:
       node.games.bossFight[0]?.question ??
       `In one sentence, what breaks if you get ${node.title} wrong?`,
-    answerKey:
-      firstMyth?.explanation ??
-      node.summary,
+    answerKey: firstMyth?.explanation ?? node.summary,
   };
 }
 
@@ -165,6 +125,7 @@ function RoomContent() {
   >({});
 
   // Host UI state
+  const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [reviewScript, setReviewScript] = useState<{
     conceptTitle: string;
@@ -302,7 +263,6 @@ function RoomContent() {
 
       if (cancelled || !loadedGraph) return;
 
-      // Hydrate student nickname & scores if this student tab refreshed
       if (role === "student" && typeof window !== "undefined") {
         try {
           const raw = window.sessionStorage.getItem(getStudentRoomKey(roomCode));
@@ -686,6 +646,20 @@ function RoomContent() {
     [studentNodes, selectedNodeId],
   );
 
+  const studentRecommendedNode = useMemo(() => {
+    const nodeById = new Map(studentNodes.map((n) => [n.id, n]));
+    const redBlocker = studentNodes.find((n) => n.masteryStatus === "red");
+    if (redBlocker) return redBlocker;
+    const ready = studentNodes.find(
+      (n) =>
+        n.masteryStatus !== "green" &&
+        n.prerequisiteIds.every(
+          (pid) => nodeById.get(pid)?.masteryStatus === "green",
+        ),
+    );
+    return ready ?? studentNodes.find((n) => n.masteryStatus !== "green") ?? null;
+  }, [studentNodes]);
+
   const studentStats = useMemo(
     () => calculateXpAndRank(studentNodes),
     [studentNodes],
@@ -758,6 +732,14 @@ function RoomContent() {
     });
   }
 
+  function handleCopyRoomCode() {
+    if (typeof window === "undefined") return;
+    void navigator.clipboard?.writeText(roomCode).then(() => {
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    });
+  }
+
   function handleCopyStudentLink() {
     if (typeof window === "undefined") return;
     const url = `${window.location.origin}/room/${roomCode}?role=student`;
@@ -795,146 +777,188 @@ function RoomContent() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-100">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
-        <p className="text-sm font-medium text-slate-300">
-          Connecting to Room {roomCode}...
-        </p>
+      <div className="relative flex min-h-screen flex-col items-center justify-center gap-3 text-[#111827]">
+        <AmbientOrbs />
+        <div className="relative z-10 flex flex-col items-center gap-2">
+          <p className="font-[family-name:var(--font-instrument-serif)] text-4xl text-stone-400 animate-pulse">
+            Lecturade
+          </p>
+          <p className="text-xs font-medium text-stone-500">
+            Connecting to Room {roomCode}...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (loadError || !graph) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-slate-950 px-4 text-center text-slate-100">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-rose-500/40 bg-rose-950/60 text-rose-400">
-          <AlertCircle className="h-7 w-7" />
-        </div>
-        <div className="max-w-md space-y-2">
-          <h1 className="text-2xl font-bold text-white">Room Unavailable</h1>
-          <p className="text-sm text-slate-300">
-            {loadError ?? "Could not load this live room."}
-          </p>
-        </div>
-        <div className="flex flex-wrap justify-center gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-400"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Back to Home</span>
-          </Link>
-          <Link
-            href="/room/TEST?role=host"
-            className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/50 bg-emerald-950/60 px-5 py-2.5 text-sm font-bold text-emerald-200 hover:bg-emerald-900/60"
-          >
-            <span>Open Demo Room TEST</span>
-          </Link>
+      <div className="relative flex min-h-screen flex-col items-center justify-center gap-5 px-4 text-center text-[#111827]">
+        <AmbientOrbs />
+        <div className="relative z-10 flex flex-col items-center gap-4">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-500">
+            <AlertCircle className="h-7 w-7" />
+          </div>
+          <div className="max-w-md space-y-1.5">
+            <h1 className="text-2xl font-bold text-[#111827]">
+              Room Unavailable
+            </h1>
+            <p className="text-sm text-stone-600">
+              {loadError ?? "Could not load this live room."}
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#F97316] px-5 py-2.5 text-sm font-bold text-white hover:bg-orange-600"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to Home</span>
+            </Link>
+            <Link
+              href="/room/TEST?role=host"
+              className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-5 py-2.5 text-sm font-bold text-[#111827] hover:border-orange-300"
+            >
+              <span>Open Demo Room TEST</span>
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
-  // HOST VIEW
+  // HOST VIEW — Prereq-Inspired Compact Command Bar + Visual Heatmap + InterventionPanel
   if (role === "host") {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-50">
-        <header className="border-b border-slate-800 bg-slate-950/95 px-4 py-4 sm:px-6">
-          <div className="mx-auto flex max-w-7xl flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-3">
-              <Link
-                href="/"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-200 hover:text-white"
-                aria-label="Back to home"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Link>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-                    <Radio className="h-3.5 w-3.5 animate-pulse" />
-                    Host Live Sprint
-                  </span>
-                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
-                    {transportMode === "supabase"
-                      ? "Supabase Realtime"
-                      : "Local BroadcastChannel Demo"}
-                  </span>
-                </div>
-                <h1 className="mt-1 truncate text-xl font-extrabold text-white sm:text-2xl">
-                  {graph.title}
-                </h1>
-              </div>
+      <div className="relative min-h-screen text-[#111827]">
+        <AmbientOrbs />
+
+        {/* Compact h-14 Glass Command Bar */}
+        <header className="relative z-20 sticky top-0 flex h-14 items-center justify-between gap-3 border-b border-stone-200/80 bg-white/80 px-4 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href="/"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:text-[#111827]"
+              aria-label="Back to home"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+
+            <Link
+              href="/"
+              className="font-[family-name:var(--font-instrument-serif)] text-2xl tracking-tight text-[#111827]"
+            >
+              Lecturade
+            </Link>
+
+            <span className="hidden md:inline-block text-sm font-light text-stone-400 truncate max-w-[240px]">
+              {graph.title}
+            </span>
+
+            {/* Pulsing Live Pill */}
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                Live
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="rounded-2xl border-2 border-emerald-500/60 bg-slate-900 px-5 py-2.5 text-center shadow-lg shadow-emerald-500/10">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
-                  Room Code
-                </p>
-                <p
-                  data-testid="host-room-code"
-                  className="font-mono text-3xl font-black tracking-[0.25em] text-white sm:text-4xl"
-                >
-                  {roomCode}
-                </p>
-              </div>
+            {/* Click-to-copy 4-digit room code pill */}
+            <button
+              type="button"
+              onClick={handleCopyRoomCode}
+              data-testid="host-room-code"
+              title="Click to copy room code"
+              className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-0.5 font-mono text-xs font-extrabold tracking-widest text-orange-700 transition hover:bg-orange-100"
+            >
+              <span>{copiedCode ? "COPIED!" : roomCode}</span>
+            </button>
+          </div>
 
-              <button
-                type="button"
-                onClick={handleCopyStudentLink}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-bold text-slate-100 transition hover:border-indigo-400"
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-stone-700">
+              <Users className="h-3.5 w-3.5 text-stone-500" />
+              <span
+                data-testid="connected-student-count"
+                className="font-mono font-bold text-[#111827]"
               >
-                {copiedLink ? (
-                  <>
-                    <Check className="h-4 w-4 text-emerald-400" />
-                    <span>Copied Join URL</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 text-indigo-400" />
-                    <span>Copy Student Link</span>
-                  </>
-                )}
-              </button>
+                {connectedStudents.length}
+              </span>
+              <span className="hidden sm:inline text-stone-500">connected</span>
             </div>
+
+            <button
+              type="button"
+              onClick={handleCopyStudentLink}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111827] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-gray-800"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Copied URL</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Copy Student Link</span>
+                  <span className="sm:hidden">Share</span>
+                </>
+              )}
+            </button>
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 space-y-6">
-          {/* Live Connected Student Strip + Bottleneck Banner with 1-Click Teacher Review Script */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/90 px-5 py-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                <Users className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Connected Students
-                </p>
-                <p
-                  data-testid="connected-student-count"
-                  className="text-2xl font-extrabold text-white"
+        <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 space-y-5">
+          {/* Auto-Highlighted InterventionPanel */}
+          <section
+            className={`rounded-2xl border bg-white/80 p-4 backdrop-blur-2xl transition-all duration-500 sm:p-5 ${
+              classBottleneck
+                ? "border-orange-300 shadow-[0_0_28px_rgba(249,115,22,0.16)]"
+                : "border-stone-200/80 shadow-sm"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                    classBottleneck
+                      ? "border-rose-200 bg-rose-50 text-rose-500"
+                      : "border-stone-200 bg-[#FAF8F5] text-stone-500"
+                  }`}
                 >
-                  {connectedStudents.length}
-                </p>
-              </div>
-            </div>
-
-            {classBottleneck && (
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/50 bg-rose-950/70 px-3.5 py-2.5 text-xs font-bold text-rose-100">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
-                  <span>
-                    Class Bottleneck: {classBottleneck.node.title} (
-                    {classBottleneck.redCount} blocked)
-                  </span>
+                  {classBottleneck ? (
+                    <AlertTriangle className="h-4 w-4" />
+                  ) : (
+                    <Sparkles className="h-4 w-4 text-orange-500" />
+                  )}
                 </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-[#111827]">
+                      {classBottleneck
+                        ? `Class Bottleneck: ${classBottleneck.node.title} (${classBottleneck.redCount} blocked)`
+                        : "Live Teaching Intervention Panel"}
+                    </h2>
+                    <span className="rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
+                      {transportMode === "supabase"
+                        ? "Supabase Realtime"
+                        : "Local BroadcastChannel"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-500">
+                    {classBottleneck
+                      ? "Generate a targeted 5-minute whiteboard reset before advancing to downstream nodes."
+                      : "Automatically highlights when any student hits a Red concept blocker."}
+                  </p>
+                </div>
+              </div>
+
+              {classBottleneck && (
                 <button
                   type="button"
                   disabled={isGeneratingReview}
                   onClick={handleGenerateTeacherReview}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-extrabold text-slate-950 transition hover:bg-slate-200 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F97316] px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 transition hover:bg-orange-600 disabled:opacity-60"
                 >
                   {isGeneratingReview ? (
                     <>
@@ -948,134 +972,100 @@ function RoomContent() {
                     </>
                   )}
                 </button>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2">
-              {connectedStudents.length === 0 ? (
-                <span className="text-sm text-slate-400">
-                  Waiting for students to join `/room/{roomCode}?role=student`...
-                </span>
-              ) : (
-                connectedStudents.map((student) => (
-                  <span
-                    key={student.clientId}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-950/60 px-3 py-1 text-xs font-bold text-emerald-200"
-                  >
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    {student.name}
-                  </span>
-                ))
               )}
             </div>
-          </div>
 
-          {/* 5-Minute Teacher Board Review Script Panel */}
-          <AnimatePresence>
-            {reviewScript && (
-              <motion.section
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                className="rounded-2xl border-2 border-indigo-500/50 bg-slate-900 p-5 shadow-2xl space-y-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-200">
-                      <Sparkles className="h-3 w-3" />
-                      5-Minute Board-Review Script
-                    </span>
-                    <h2 className="mt-1 text-lg font-extrabold text-white">
+            <AnimatePresence>
+              {reviewScript && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  className="mt-4 border-t border-stone-200/80 pt-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#111827]">
                       Unblocking: {reviewScript.conceptTitle}
-                    </h2>
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyReviewScript}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-[#111827] hover:border-orange-300"
+                      >
+                        {copiedReview ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5 text-orange-500" />
+                            <span>Copy Script</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewScript(null)}
+                        aria-label="Close script"
+                        className="rounded-lg border border-stone-200 bg-white p-1.5 text-stone-500 hover:text-[#111827]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCopyReviewScript}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-slate-100 hover:border-indigo-400"
-                    >
-                      {copiedReview ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5 text-indigo-400" />
-                          <span>Copy Script</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReviewScript(null)}
-                      aria-label="Close script"
-                      className="rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="rounded-xl border border-stone-200 bg-[#FAF8F5] p-3.5 space-y-1">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                        0:00 – 0:45 • Opening Hook
+                      </p>
+                      <p className="text-xs leading-relaxed text-stone-700 sm:text-sm">
+                        {reviewScript.script.hook}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-stone-200 bg-[#FAF8F5] p-3.5 space-y-1">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                        0:45 – 1:45 • Plain-English Analogy
+                      </p>
+                      <p className="text-xs leading-relaxed text-stone-700 sm:text-sm">
+                        {reviewScript.script.analogy}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-1.5">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-300">
-                      0:00 – 0:45 • Opening Hook
+                  <div className="rounded-xl border border-stone-200 bg-[#FAF8F5] p-3.5 space-y-1.5">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-orange-600">
+                      1:45 – 3:45 • Whiteboard Steps
                     </p>
-                    <p className="text-sm leading-relaxed text-slate-200">
-                      {reviewScript.script.hook}
-                    </p>
+                    <ol className="list-decimal list-inside space-y-1 text-xs text-stone-700 sm:text-sm">
+                      {reviewScript.script.boardSteps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ol>
                   </div>
-                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-1.5">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-                      0:45 – 1:45 • Plain-English Analogy
+
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-1">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                      3:45 – 5:00 • Cold-Call Verification
                     </p>
-                    <p className="text-sm leading-relaxed text-slate-200">
-                      {reviewScript.script.analogy}
+                    <p className="text-xs font-bold text-[#111827] sm:text-sm">
+                      Ask the room: &ldquo;{reviewScript.script.coldCallQuestion}
+                      &rdquo;
+                    </p>
+                    <p className="text-xs text-emerald-800">
+                      <strong>Listen for:</strong> {reviewScript.script.answerKey}
                     </p>
                   </div>
-                </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-2">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-300">
-                    1:45 – 3:45 • Whiteboard Steps
-                  </p>
-                  <ol className="list-decimal list-inside space-y-1.5 text-sm text-slate-200">
-                    {reviewScript.script.boardSteps.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ol>
-                </div>
-
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-4 space-y-1.5">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
-                    3:45 – 5:00 • Cold-Call Verification
-                  </p>
-                  <p className="text-sm font-bold text-white">
-                    Ask the room: &ldquo;{reviewScript.script.coldCallQuestion}
-                    &rdquo;
-                  </p>
-                  <p className="text-xs text-emerald-200">
-                    <strong>Listen for:</strong> {reviewScript.script.answerKey}
-                  </p>
-                </div>
-              </motion.section>
-            )}
-          </AnimatePresence>
-
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Heatmap */}
-            <section className="lg:col-span-8 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-extrabold text-white">
-                  Live Concept Mastery Heatmap
-                </h2>
-                <span className="text-xs font-medium text-slate-400">
-                  Updates live via Realtime Broadcast
-                </span>
-              </div>
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* Visual Heatmap */}
+            <section className="lg:col-span-8">
               <LiveHeatmap
                 nodes={graph.nodes}
                 connectedStudentIds={connectedStudents.map((s) => s.clientId)}
@@ -1083,48 +1073,82 @@ function RoomContent() {
               />
             </section>
 
-            {/* Leaderboard */}
-            <aside className="lg:col-span-4 space-y-3">
-              <h2 className="text-lg font-extrabold text-white">
-                Live Leaderboard
-              </h2>
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 space-y-2.5">
+            {/* Live Leaderboard + Connected Students */}
+            <aside className="lg:col-span-4 space-y-4">
+              <div className="rounded-2xl border border-stone-200/80 bg-white/80 p-4 backdrop-blur-2xl shadow-[0_8px_40px_-12px_rgba(17,24,39,0.08)] space-y-3">
+                <div className="flex items-center justify-between border-b border-stone-200/70 pb-3">
+                  <h2 className="text-sm font-bold text-[#111827]">
+                    Live Leaderboard
+                  </h2>
+                  <span className="font-mono text-xs text-stone-500">
+                    {leaderboard.length} active
+                  </span>
+                </div>
+
                 {leaderboard.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-400">
-                    Students will appear here as soon as they join or submit a
-                    score.
+                  <p className="py-8 text-center text-xs text-stone-500">
+                    Waiting for students to join{" "}
+                    <code className="font-mono text-orange-600">
+                      /room/{roomCode}?role=student
+                    </code>
+                    ...
                   </p>
                 ) : (
-                  leaderboard.map((entry, idx) => (
-                    <motion.div
-                      layout
-                      key={entry.studentId}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-extrabold ${
-                            idx === 0
-                              ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
-                              : "bg-slate-800 text-slate-300"
-                          }`}
-                        >
-                          {idx === 0 ? <Crown className="h-4 w-4" /> : idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-white">
-                            {entry.studentName}
-                          </p>
-                          <p className="text-[11px] text-slate-400">
-                            {entry.greenCount}/{graph.nodes.length} mastered
-                          </p>
+                  <div className="space-y-2">
+                    {leaderboard.map((entry, idx) => (
+                      <motion.div
+                        layout
+                        key={entry.studentId}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-stone-200/80 bg-white/90 px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-extrabold ${
+                              idx === 0
+                                ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                : "bg-stone-100 text-stone-600"
+                            }`}
+                          >
+                            {idx === 0 ? (
+                              <Crown className="h-3.5 w-3.5" />
+                            ) : (
+                              idx + 1
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-[#111827]">
+                              {entry.studentName}
+                            </p>
+                            <p className="font-mono text-[11px] text-stone-500">
+                              {entry.greenCount}/{graph.nodes.length} mastered
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <span className="font-mono text-sm font-extrabold text-emerald-300">
-                        {entry.totalScore} pts
-                      </span>
-                    </motion.div>
-                  ))
+                        <span className="font-mono text-sm font-extrabold text-orange-600">
+                          {entry.totalScore} pts
+                        </span>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+
+                {connectedStudents.length > 0 && (
+                  <div className="border-t border-stone-200/70 pt-3">
+                    <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                      Connected Now
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {connectedStudents.map((s) => (
+                        <span
+                          key={s.clientId}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          {s.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             </aside>
@@ -1137,31 +1161,33 @@ function RoomContent() {
   // STUDENT VIEW — Nickname Prompt
   if (!joinedName) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 text-slate-50">
+      <div className="relative flex min-h-screen flex-col items-center justify-center px-4 text-[#111827]">
+        <AmbientOrbs />
         <motion.form
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           onSubmit={handleJoinSubmit}
-          className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-5 sm:p-8"
+          className="relative z-10 w-full max-w-md rounded-3xl border border-stone-200/80 bg-white/80 p-6 backdrop-blur-2xl shadow-[0_12px_48px_-12px_rgba(17,24,39,0.08)] space-y-5 sm:p-8"
         >
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider text-orange-700">
               <Radio className="h-3.5 w-3.5 animate-pulse" />
               Room {roomCode}
             </span>
             <Link
               href="/"
-              className="text-xs font-semibold text-slate-400 hover:text-white"
+              className="text-xs font-semibold text-stone-500 hover:text-[#111827]"
             >
               Exit
             </Link>
           </div>
 
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-extrabold text-white">
-              {graph.title}
-            </h1>
-            <p className="text-sm text-slate-300">
+          <div className="space-y-1">
+            <p className="font-[family-name:var(--font-instrument-serif)] text-4xl text-[#111827] tracking-tight">
+              Lecturade
+            </p>
+            <h1 className="text-lg font-bold text-[#111827]">{graph.title}</h1>
+            <p className="text-xs text-stone-500 sm:text-sm">
               Pick a nickname to join the live sprint and send your mastery
               scores to your instructor.
             </p>
@@ -1170,7 +1196,7 @@ function RoomContent() {
           <div className="space-y-2">
             <label
               htmlFor="student-nickname"
-              className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+              className="block text-xs font-semibold uppercase tracking-wider text-stone-500"
             >
               Your Nickname
             </label>
@@ -1182,7 +1208,7 @@ function RoomContent() {
               value={nicknameInput}
               onChange={(e) => setNicknameInput(e.target.value)}
               placeholder="e.g. Alex"
-              className="w-full rounded-xl border-2 border-slate-700 bg-slate-950 px-4 py-3.5 text-base font-semibold text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 text-base font-semibold text-[#111827] placeholder:text-stone-400 focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
             />
           </div>
 
@@ -1190,7 +1216,7 @@ function RoomContent() {
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.99 }}
             type="submit"
-            className="w-full rounded-xl bg-emerald-500 px-5 py-3.5 text-base font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
+            className="w-full rounded-xl bg-[#F97316] px-5 py-3.5 text-base font-bold text-white shadow-lg shadow-orange-500/20 transition hover:bg-orange-600"
           >
             Join Live Sprint
           </motion.button>
@@ -1206,90 +1232,82 @@ function RoomContent() {
   ).length;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50">
-      <header className="border-b border-slate-800 bg-slate-950/95 px-4 py-3.5 sm:px-6 sticky top-0 z-20 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-emerald-500/15 border border-emerald-500/40 px-2 py-0.5 font-mono text-xs font-bold text-emerald-300">
-                ROOM {roomCode}
-              </span>
-              <span className="text-xs font-semibold text-slate-300">
-                Playing as <strong className="text-white">{joinedName}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[11px] font-bold text-amber-300">
-                <Trophy className="h-3 w-3" />
-                {studentStats.rank} • {studentStats.xp} XP
-              </span>
-            </div>
-            <h1 className="mt-1 truncate text-lg font-extrabold text-white">
-              {graph.title}
-            </h1>
-          </div>
+    <div className="relative flex min-h-screen flex-col text-[#111827]">
+      <AmbientOrbs />
 
-          <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1">
-              <button
-                type="button"
-                onClick={() => setStudentViewMode("cards")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                  studentViewMode === "cards"
-                    ? "bg-indigo-500 text-white"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                <span>Cards</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setStudentViewMode("graph")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                  studentViewMode === "graph"
-                    ? "bg-indigo-500 text-white"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                <Network className="h-3.5 w-3.5" />
-                <span>Map</span>
-              </button>
-            </div>
+      <header className="relative z-20 sticky top-0 flex h-14 items-center justify-between gap-2 border-b border-stone-200/80 bg-white/80 px-4 backdrop-blur-md sm:px-6">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 font-mono text-xs font-bold text-orange-700">
+            ROOM {roomCode}
+          </span>
+          <span className="hidden sm:inline text-xs font-medium text-stone-600 truncate">
+            Playing as <strong className="text-[#111827]">{joinedName}</strong>
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-800">
+            <Trophy className="h-3 w-3" />
+            {studentStats.rank} • {studentStats.xp} XP
+          </span>
+        </div>
 
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex rounded-full border border-stone-200 bg-stone-100/90 p-0.5">
             <button
               type="button"
-              onClick={handleToggleMute}
-              aria-label={muted ? "Unmute arcade sound" : "Mute arcade sound"}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-200 hover:text-white"
+              onClick={() => setStudentViewMode("cards")}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                studentViewMode === "cards"
+                  ? "bg-white text-[#111827] shadow-sm"
+                  : "text-stone-500 hover:text-[#111827]"
+              }`}
             >
-              {muted ? (
-                <VolumeX className="h-4 w-4 text-slate-400" />
-              ) : (
-                <Volume2 className="h-4 w-4 text-indigo-300" />
-              )}
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Cards</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setStudentViewMode("graph")}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                studentViewMode === "graph"
+                  ? "bg-white text-[#111827] shadow-sm"
+                  : "text-stone-500 hover:text-[#111827]"
+              }`}
+            >
+              <Network className="h-3.5 w-3.5" />
+              <span>Map</span>
+            </button>
+          </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-bold">
-              <span className="text-slate-400">Mastery: </span>
-              <span className="font-mono text-emerald-300">
-                {studentMasteredCount}/{studentNodes.length}
-              </span>
-            </div>
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-label={muted ? "Unmute arcade sound" : "Mute arcade sound"}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:text-[#111827]"
+          >
+            {muted ? (
+              <VolumeX className="h-4 w-4 text-stone-400" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-orange-500" />
+            )}
+          </button>
+
+          <div className="rounded-full border border-stone-200 bg-white px-3 py-1 font-mono text-xs font-bold text-stone-700">
+            {studentMasteredCount}/{studentNodes.length}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-5">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 space-y-4">
         {broadcastNotice && (
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-2.5 text-sm font-semibold text-emerald-100"
+            className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-900 sm:text-sm"
           >
             <span>{broadcastNotice}</span>
             <button
               type="button"
               onClick={() => setBroadcastNotice(null)}
-              className="text-xs text-emerald-300 hover:text-white"
+              className="text-xs font-bold text-emerald-700 hover:underline"
             >
               Dismiss
             </button>
@@ -1297,12 +1315,34 @@ function RoomContent() {
         )}
 
         {studentViewMode === "graph" ? (
-          <div className="h-[460px] sm:h-[560px] w-full">
-            <ConceptGraph
-              concepts={studentNodes}
-              edges={graph.edges}
-              onSelectNode={handleSelectStudentNode}
-            />
+          <div className="flex h-[calc(100vh-140px)] min-h-[480px] gap-4">
+            <div className="flex-[3] h-full min-w-0">
+              <ConceptGraph
+                concepts={studentNodes}
+                edges={graph.edges}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={handleSelectStudentNode}
+              />
+            </div>
+            <aside className="hidden lg:block flex-[2] h-full min-w-[350px] max-w-[460px]">
+              <StudioSidePanel
+                nodes={studentNodes}
+                selectedNode={selectedNode}
+                activeGame={activeGame}
+                gameAttemptKey={gameAttemptKey}
+                recommendedNode={studentRecommendedNode}
+                onSelectNode={handleSelectStudentNode}
+                onDeselectNode={() => {
+                  setSelectedNodeId(null);
+                  setActiveGame(null);
+                }}
+                onSelectGame={setActiveGame}
+                onGameComplete={(nodeId, res) => {
+                  void sendScoreBroadcast(nodeId, res);
+                }}
+                onReplay={() => setGameAttemptKey((k) => k + 1)}
+              />
+            </aside>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1321,11 +1361,11 @@ function RoomContent() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.04 }}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4 transition hover:border-slate-700"
+                  className="flex flex-col justify-between rounded-2xl border border-stone-200/80 bg-white/80 p-5 backdrop-blur-xl shadow-sm space-y-4 transition hover:border-orange-300"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-slate-400">
+                      <span className="font-mono text-xs font-bold text-stone-400">
                         Concept {index + 1}
                       </span>
                       <span
@@ -1335,16 +1375,16 @@ function RoomContent() {
                       </span>
                     </div>
 
-                    <h2 className="text-base font-bold text-white">
+                    <h2 className="text-base font-bold text-[#111827]">
                       {node.title}
                     </h2>
-                    <p className="text-xs leading-relaxed text-slate-300">
+                    <p className="text-xs leading-relaxed text-stone-600">
                       {node.summary}
                     </p>
 
                     {blockedParents.length > 0 && (
-                      <div className="flex items-start gap-1.5 rounded-xl border border-rose-500/50 bg-rose-950/70 px-2.5 py-2 text-[11px] font-semibold text-rose-100">
-                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                      <div className="flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] font-semibold text-rose-800">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
                         <span>
                           Fix prerequisite: {blockedParents[0].title} first
                         </span>
@@ -1359,7 +1399,7 @@ function RoomContent() {
                       setSelectedNodeId(node.id);
                       setActiveGame(null);
                     }}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-400"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#F97316] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>Play Challenge</span>
@@ -1371,18 +1411,22 @@ function RoomContent() {
         )}
       </main>
 
-      {/* Student Mini-Game Modal */}
+      {/* Student Modal / Drawer (used in Cards view or < lg Map view) */}
       <AnimatePresence>
-        {selectedNode && (
+        {selectedNode && (studentViewMode === "cards" || true) && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-            onClick={() => {
-              setSelectedNodeId(null);
-              setActiveGame(null);
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setSelectedNodeId(null);
+                setActiveGame(null);
+              }
             }}
+            className={`fixed inset-0 z-50 flex items-end justify-center bg-stone-900/35 backdrop-blur-xs sm:items-center sm:p-4 ${
+              studentViewMode === "graph" ? "lg:hidden" : ""
+            }`}
           >
             <motion.div
               initial={{ opacity: 0, y: 20, scale: 0.98 }}
@@ -1391,126 +1435,25 @@ function RoomContent() {
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
-              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-slate-700 bg-slate-900 p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+              className="h-[85vh] w-full max-w-2xl overflow-hidden rounded-t-3xl shadow-2xl sm:h-auto sm:max-h-[88vh] sm:rounded-3xl"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-200">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Live Sprint Challenge</span>
-                  </div>
-                  <h2 className="text-xl font-extrabold text-white sm:text-2xl">
-                    {selectedNode.title}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedNodeId(null);
-                    setActiveGame(null);
-                  }}
-                  aria-label="Close modal"
-                  className="rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              {!activeGame ? (
-                <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                  {GAME_OPTIONS.map((option) => {
-                    const Icon = option.icon;
-                    return (
-                      <motion.button
-                        key={option.key}
-                        whileHover={{ y: -2 }}
-                        whileTap={{ scale: 0.98 }}
-                        type="button"
-                        onClick={() => setActiveGame(option.key)}
-                        className={`flex flex-col items-start justify-between rounded-2xl border p-4 text-left transition ${option.accent}`}
-                      >
-                        <div className="space-y-2">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-950/80 text-white border border-white/10">
-                            <Icon className="h-5 w-5" />
-                          </div>
-                          <h3 className="text-base font-bold text-white">
-                            {option.title}
-                          </h3>
-                          <p className="text-xs leading-relaxed text-slate-300">
-                            {option.subtitle}
-                          </p>
-                        </div>
-                        <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-slate-200">
-                          <Flame className="h-3.5 w-3.5" />
-                          {option.duration}
-                        </span>
-                      </motion.button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="mt-5 space-y-4">
-                  <button
-                    type="button"
-                    onClick={() => setActiveGame(null)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    <span>All Mini-Games</span>
-                  </button>
-
-                  {activeGame === "conceptClash" && (
-                    <ConceptClash
-                      key={`cc-${selectedNode.id}-${gameAttemptKey}`}
-                      items={selectedNode.games.conceptClash}
-                      conceptTitle={selectedNode.title}
-                      conceptSummary={selectedNode.summary}
-                      onComplete={(res) => {
-                        void sendScoreBroadcast(selectedNode.id, res);
-                      }}
-                      onDoneClick={() => {
-                        setSelectedNodeId(null);
-                        setActiveGame(null);
-                      }}
-                      onReplay={() => setGameAttemptKey((k) => k + 1)}
-                    />
-                  )}
-
-                  {activeGame === "mythBuster" && (
-                    <MythBuster
-                      key={`mb-${selectedNode.id}-${gameAttemptKey}`}
-                      items={selectedNode.games.mythBuster}
-                      conceptTitle={selectedNode.title}
-                      conceptSummary={selectedNode.summary}
-                      onComplete={(res) => {
-                        void sendScoreBroadcast(selectedNode.id, res);
-                      }}
-                      onDoneClick={() => {
-                        setSelectedNodeId(null);
-                        setActiveGame(null);
-                      }}
-                      onReplay={() => setGameAttemptKey((k) => k + 1)}
-                    />
-                  )}
-
-                  {activeGame === "bossFight" && (
-                    <BossFight
-                      key={`bf-${selectedNode.id}-${gameAttemptKey}`}
-                      items={selectedNode.games.bossFight}
-                      conceptTitle={selectedNode.title}
-                      conceptSummary={selectedNode.summary}
-                      onComplete={(res) => {
-                        void sendScoreBroadcast(selectedNode.id, res);
-                      }}
-                      onDoneClick={() => {
-                        setSelectedNodeId(null);
-                        setActiveGame(null);
-                      }}
-                      onReplay={() => setGameAttemptKey((k) => k + 1)}
-                    />
-                  )}
-                </div>
-              )}
+              <StudioSidePanel
+                nodes={studentNodes}
+                selectedNode={selectedNode}
+                activeGame={activeGame}
+                gameAttemptKey={gameAttemptKey}
+                recommendedNode={studentRecommendedNode}
+                onSelectNode={handleSelectStudentNode}
+                onDeselectNode={() => {
+                  setSelectedNodeId(null);
+                  setActiveGame(null);
+                }}
+                onSelectGame={setActiveGame}
+                onGameComplete={(nodeId, res) => {
+                  void sendScoreBroadcast(nodeId, res);
+                }}
+                onReplay={() => setGameAttemptKey((k) => k + 1)}
+              />
             </motion.div>
           </motion.div>
         )}
@@ -1523,9 +1466,9 @@ export default function RoomPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-100">
-          <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
-          <p className="text-sm font-medium text-slate-300">
+        <div className="relative flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FAF8F5] text-[#111827]">
+          <Loader2 className="h-7 w-7 animate-spin text-orange-500" />
+          <p className="text-xs font-medium text-stone-500">
             Loading Live Room...
           </p>
         </div>
