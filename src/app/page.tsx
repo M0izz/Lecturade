@@ -107,8 +107,8 @@ export default function HomePage() {
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      setGenerateError("PDF file must be under 10 MB.");
+    if (file.size > 5 * 1024 * 1024) {
+      setGenerateError("PDF file must be under 5 MB.");
       setPdfBase64("");
       setPdfFileName("");
       return;
@@ -343,7 +343,7 @@ export default function HomePage() {
                         {pdfFileName || "Click to choose a PDF file"}
                       </span>
                       <span className="text-xs text-slate-400">
-                        Up to 10 MB • Text-based PDFs work best
+                        Up to 5 MB • Text-based PDFs work best
                       </span>
                       <input
                         id="pdf-upload"
@@ -383,11 +383,18 @@ export default function HomePage() {
                     <textarea
                       id="raw-notes"
                       rows={5}
+                      maxLength={25000}
                       value={rawNotes}
                       onChange={(e) => setRawNotes(e.target.value)}
                       placeholder="Paste your lecture summary, textbook excerpt, or transcript here..."
                       className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     />
+                    <div className="flex justify-between text-[11px] text-slate-400">
+                      <span>Minimum 30 characters</span>
+                      <span className="font-mono">
+                        {rawNotes.length.toLocaleString()} / 25,000
+                      </span>
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>

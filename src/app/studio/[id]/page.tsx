@@ -109,6 +109,7 @@ function StudioContent() {
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [activeGame, setActiveGame] = useState<GameType | null>(null);
+  const [gameAttemptKey, setGameAttemptKey] = useState(0);
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [sprintNotice, setSprintNotice] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
@@ -426,10 +427,10 @@ function StudioContent() {
               <button
                 type="button"
                 onClick={() => handleSelectNode(recommendedNode)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/50 bg-indigo-500/20 px-3.5 py-3 text-xs font-bold text-indigo-100 transition hover:bg-indigo-500/30"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-xl border border-indigo-400/50 bg-indigo-500/20 px-3.5 py-3 text-xs font-bold text-indigo-100 transition hover:bg-indigo-500/30"
               >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Next: {recommendedNode.title}</span>
+                <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
+                <span className="truncate">Next: {recommendedNode.title}</span>
               </button>
             )}
 
@@ -495,8 +496,8 @@ function StudioContent() {
       </header>
 
       {/* Main Graph Canvas */}
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
-        <div className="h-[calc(100vh-145px)] min-h-[560px] w-full">
+      <main className="mx-auto w-full max-w-7xl flex-1 p-3 sm:p-6">
+        <div className="h-[calc(100vh-190px)] min-h-[440px] sm:h-[calc(100vh-145px)] sm:min-h-[560px] w-full">
           <ConceptGraph
             concepts={nodes}
             edges={graph.edges}
@@ -524,7 +525,7 @@ function StudioContent() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="modal-concept-title"
-              className="w-full max-w-2xl rounded-t-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl sm:rounded-3xl"
+              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-slate-700 bg-slate-900 p-5 shadow-2xl sm:rounded-3xl sm:p-6"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1">
@@ -605,34 +606,43 @@ function StudioContent() {
 
                   {activeGame === "conceptClash" && (
                     <ConceptClash
+                      key={`cc-${selectedNode.id}-${gameAttemptKey}`}
                       items={selectedNode.games.conceptClash}
                       conceptTitle={selectedNode.title}
+                      conceptSummary={selectedNode.summary}
                       onComplete={(res) =>
                         handleGameComplete(selectedNode.id, res)
                       }
                       onDoneClick={closeModal}
+                      onReplay={() => setGameAttemptKey((k) => k + 1)}
                     />
                   )}
 
                   {activeGame === "mythBuster" && (
                     <MythBuster
+                      key={`mb-${selectedNode.id}-${gameAttemptKey}`}
                       items={selectedNode.games.mythBuster}
                       conceptTitle={selectedNode.title}
+                      conceptSummary={selectedNode.summary}
                       onComplete={(res) =>
                         handleGameComplete(selectedNode.id, res)
                       }
                       onDoneClick={closeModal}
+                      onReplay={() => setGameAttemptKey((k) => k + 1)}
                     />
                   )}
 
                   {activeGame === "bossFight" && (
                     <BossFight
+                      key={`bf-${selectedNode.id}-${gameAttemptKey}`}
                       items={selectedNode.games.bossFight}
                       conceptTitle={selectedNode.title}
+                      conceptSummary={selectedNode.summary}
                       onComplete={(res) =>
                         handleGameComplete(selectedNode.id, res)
                       }
                       onDoneClick={closeModal}
+                      onReplay={() => setGameAttemptKey((k) => k + 1)}
                     />
                   )}
                 </div>

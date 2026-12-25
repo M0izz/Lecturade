@@ -4,6 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 import { YoutubeTranscript } from "youtube-transcript";
 import { PDFParse } from "pdf-parse";
 import { z } from "zod";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitErrorResponse,
+} from "@/lib/rate-limit";
 import { LectureGraphSchema, type LectureGraph } from "@/lib/schemas";
 
 const GenerateRequestSchema = z.object({
@@ -11,7 +16,13 @@ const GenerateRequestSchema = z.object({
   content: z.string().trim().min(1, "Content is required."),
 });
 
-const MAX_SOURCE_CHARS = 40000;
+const MAX_BODY_BYTES = 7_500_000;
+const MAX_SOURCE_CHARS = 25_000;
+const MAX_RAW_TEXT_CHARS = 25_000;
+const MAX_PDF_BASE64_CHARS = 7_000_000;
+const MAX_YOUTUBE_URL_CHARS = 300;
+const RATE_LIMIT_MAX = 5;
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
 const GEMINI_GRAPH_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
@@ -279,6 +290,27 @@ function normalizeGraph(
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const limit = checkRateLimit({
+      key: `generate:${ip}`,
+      maxRequests: RATE_LIMIT_MAX,
+      windowMs: RATE_LIMIT_WINDOW_MS,
+    });
+    if (!limit.allowed) {
+      return rateLimitErrorResponse(limit.retryAfterSeconds);
+    }
+
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader) {
+      const bytes = Number(contentLengthHeader);
+      if (Number.isFinite(bytes) && bytes > MAX_BODY_BYTES) {
+        return NextResponse.json(
+          { error: "Request payload exceeds the 5 MB limit." },
+          { status: 413 },
+        );
+      }
+    }
+
     let body: unknown;
     try {
       body = await request.json();
@@ -325,8 +357,29 @@ export async function POST(request: Request) {
     let sourceText = "";
 
     if (type === "youtube") {
+      if (content.length > MAX_YOUTUBE_URL_CHARS) {
+        return NextResponse.json(
+          { error: "YouTube URL must be under 300 characters." },
+          { status: 400 },
+        );
+      }
+      const isYoutubeOrId =
+        /^(https?:\/\/)?(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(content) ||
+        /^[A-Za-z0-9_-]{11}$/.test(content);
+      if (!isYoutubeOrId) {
+        return NextResponse.json(
+          { error: "Please enter a valid YouTube video URL." },
+          { status: 400 },
+        );
+      }
       sourceText = await extractTextFromYoutube(content);
     } else if (type === "pdf") {
+      if (content.length > MAX_PDF_BASE64_CHARS) {
+        return NextResponse.json(
+          { error: "PDF file exceeds the 5 MB maximum upload cap." },
+          { status: 413 },
+        );
+      }
       sourceText = await extractTextFromPdf(content);
     } else {
       if (content.length < 30) {
@@ -336,6 +389,14 @@ export async function POST(request: Request) {
               "Please provide at least 30 characters of lecture notes to generate a concept graph.",
           },
           { status: 400 },
+        );
+      }
+      if (content.length > MAX_RAW_TEXT_CHARS) {
+        return NextResponse.json(
+          {
+            error: `Lecture notes exceed the ${MAX_RAW_TEXT_CHARS.toLocaleString()} character cap.`,
+          },
+          { status: 413 },
         );
       }
       sourceText = content;

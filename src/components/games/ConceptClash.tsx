@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Flame, Timer, Trophy, XCircle, Zap } from "lucide-react";
+import { AiRescuePanel } from "@/components/games/AiRescuePanel";
 import {
   MASTERY_META,
   MASTERY_XP,
@@ -29,8 +30,10 @@ function shuffleArray<T>(items: T[]): T[] {
 interface ConceptClashProps {
   items: ConceptClashItem[];
   conceptTitle: string;
+  conceptSummary?: string;
   onComplete: (result: GameCompletionResult) => void;
   onDoneClick: () => void;
+  onReplay?: () => void;
 }
 
 const TOTAL_SECONDS = 45;
@@ -38,8 +41,10 @@ const TOTAL_SECONDS = 45;
 export function ConceptClash({
   items,
   conceptTitle,
+  conceptSummary,
   onComplete,
   onDoneClick,
+  onReplay,
 }: ConceptClashProps) {
   const [terms] = useState<CardEntry[]>(() =>
     shuffleArray(items.map((item, idx) => ({ pairIndex: idx, text: item.term }))),
@@ -193,6 +198,15 @@ export function ConceptClash({
             +{xpEarned} XP
           </span>
         </div>
+
+        {mastery === "red" && (
+          <AiRescuePanel
+            conceptTitle={conceptTitle}
+            conceptSummary={conceptSummary}
+            failedGame="conceptClash"
+            onReplay={onReplay}
+          />
+        )}
 
         <motion.button
           whileHover={{ scale: 1.01 }}

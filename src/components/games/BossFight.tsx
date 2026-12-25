@@ -10,6 +10,7 @@ import {
   Timer,
   Trophy,
 } from "lucide-react";
+import { AiRescuePanel } from "@/components/games/AiRescuePanel";
 import {
   MASTERY_META,
   MASTERY_XP,
@@ -22,8 +23,10 @@ import { playSfx } from "@/lib/sound";
 interface BossFightProps {
   items: BossFightItem[];
   conceptTitle: string;
+  conceptSummary?: string;
   onComplete: (result: GameCompletionResult) => void;
   onDoneClick: () => void;
+  onReplay?: () => void;
 }
 
 const TOTAL_SECONDS = 55;
@@ -32,8 +35,10 @@ const MAX_HEARTS = 3;
 export function BossFight({
   items,
   conceptTitle,
+  conceptSummary,
   onComplete,
   onDoneClick,
+  onReplay,
 }: BossFightProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [bossHp, setBossHp] = useState(100);
@@ -147,6 +152,15 @@ export function BossFight({
             +{xpEarned} XP
           </span>
         </div>
+
+        {mastery === "red" && (
+          <AiRescuePanel
+            conceptTitle={conceptTitle}
+            conceptSummary={conceptSummary}
+            failedGame="bossFight"
+            onReplay={onReplay}
+          />
+        )}
 
         <motion.button
           whileHover={{ scale: 1.01 }}

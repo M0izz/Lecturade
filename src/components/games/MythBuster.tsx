@@ -10,6 +10,7 @@ import {
   Trophy,
   XCircle,
 } from "lucide-react";
+import { AiRescuePanel } from "@/components/games/AiRescuePanel";
 import {
   MASTERY_META,
   MASTERY_XP,
@@ -50,8 +51,10 @@ function splitStatementSegments(
 interface MythBusterProps {
   items: MythBusterItem[];
   conceptTitle: string;
+  conceptSummary?: string;
   onComplete: (result: GameCompletionResult) => void;
   onDoneClick: () => void;
+  onReplay?: () => void;
 }
 
 const TOTAL_SECONDS = 55;
@@ -59,8 +62,10 @@ const TOTAL_SECONDS = 55;
 export function MythBuster({
   items,
   conceptTitle,
+  conceptSummary,
   onComplete,
   onDoneClick,
+  onReplay,
 }: MythBusterProps) {
   const [roundIndex, setRoundIndex] = useState(0);
   const [flawSpotted, setFlawSpotted] = useState(false);
@@ -186,6 +191,15 @@ export function MythBuster({
             +{xpEarned} XP
           </span>
         </div>
+
+        {mastery === "red" && (
+          <AiRescuePanel
+            conceptTitle={conceptTitle}
+            conceptSummary={conceptSummary}
+            failedGame="mythBuster"
+            onReplay={onReplay}
+          />
+        )}
 
         <motion.button
           whileHover={{ scale: 1.01 }}

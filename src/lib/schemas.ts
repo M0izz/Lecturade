@@ -76,6 +76,22 @@ export const RoomScoreBroadcastSchema = z.object({
   timestamp: z.number(),
 });
 
+export const RescuePayloadSchema = z.object({
+  analogy: z.string().min(1),
+  checkQuestion: z.string().min(1),
+  options: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)]),
+  correctIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  takeaway: z.string().min(1),
+});
+
+export const ReviewScriptSchema = z.object({
+  hook: z.string().min(1),
+  analogy: z.string().min(1),
+  boardSteps: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1)]),
+  coldCallQuestion: z.string().min(1),
+  answerKey: z.string().min(1),
+});
+
 export type ConceptClashItem = z.infer<typeof ConceptClashItemSchema>;
 export type MythBusterItem = z.infer<typeof MythBusterItemSchema>;
 export type BossFightItem = z.infer<typeof BossFightItemSchema>;
@@ -86,3 +102,5 @@ export type LectureEdge = z.infer<typeof LectureEdgeSchema>;
 export type LectureSourceType = z.infer<typeof LectureSourceTypeSchema>;
 export type LectureGraph = z.infer<typeof LectureGraphSchema>;
 export type RoomScoreBroadcast = z.infer<typeof RoomScoreBroadcastSchema>;
+export type RescuePayload = z.infer<typeof RescuePayloadSchema>;
+export type ReviewScript = z.infer<typeof ReviewScriptSchema>;

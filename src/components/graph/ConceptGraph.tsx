@@ -309,8 +309,8 @@ export function ConceptGraph({
 
   return (
     <div
-      className="relative h-full min-h-[560px] w-full rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden"
-      style={{ width: "100%", height: "100%", minHeight: "560px" }}
+      className="relative h-full min-h-[440px] sm:min-h-[560px] w-full rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden"
+      style={{ width: "100%", height: "100%", minHeight: "440px" }}
     >
       {/* Subtle Legend Overlay */}
       <div className="pointer-events-none absolute top-3 left-3 z-10 hidden sm:flex items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/90 px-3 py-1.5 text-[11px] font-semibold text-slate-300 backdrop-blur">
@@ -339,8 +339,8 @@ export function ConceptGraph({
           nodesConnectable={false}
           elementsSelectable={true}
           fitView
-          fitViewOptions={{ padding: 0.2 }}
-          minZoom={0.35}
+          fitViewOptions={{ padding: 0.16 }}
+          minZoom={0.2}
           maxZoom={1.5}
         >
           <Background color="#1e293b" gap={24} size={1.5} />
