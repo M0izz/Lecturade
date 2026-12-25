@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import { z } from "zod";
+import { generateStructuredJson } from "@/lib/gemini";
 import {
   checkRateLimit,
   getClientIp,
@@ -28,7 +29,8 @@ const RESCUE_RESPONSE_SCHEMA = {
     },
     correctIndex: {
       type: Type.INTEGER,
-      enum: [0, 1, 2],
+      minimum: 0,
+      maximum: 2,
     },
     takeaway: { type: Type.STRING },
   },
@@ -73,8 +75,6 @@ export async function POST(request: Request) {
     }
 
     const { conceptTitle, conceptSummary, failedGame } = parsed.data;
-    const ai = new GoogleGenAI({ apiKey });
-
     const prompt = `A student just scored Red (< 50%) on the concept "${conceptTitle}"${
       failedGame ? ` during ${failedGame}` : ""
     }.
@@ -84,26 +84,13 @@ Return ONLY valid JSON with:
 1. "analogy": EXACTLY 2 short plain-English sentences using an everyday real-world analogy so a confused student clicks immediately.
 2. "checkQuestion": 1 short multiple-choice comprehension check question based on that analogy and concept.
 3. "options": array of EXACTLY 3 concise answer choices.
-4. "correctIndex": 0, 1, or 2.
+4. "correctIndex": integer 0, 1, or 2.
 5. "takeaway": 1 crisp sentence reinforcing why the right answer works.`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: RESCUE_RESPONSE_SCHEMA,
-        temperature: 0.4,
-      },
+    const text = await generateStructuredJson(apiKey, prompt, {
+      responseSchema: RESCUE_RESPONSE_SCHEMA,
+      temperature: 0.4,
     });
-
-    const text = response.text?.trim();
-    if (!text) {
-      return NextResponse.json(
-        { error: "Gemini returned an empty rescue response." },
-        { status: 502 },
-      );
-    }
 
     const validated = RescuePayloadSchema.safeParse(JSON.parse(text));
     if (!validated.success) {

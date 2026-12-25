@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -21,6 +21,7 @@ import type { ConceptNode, LectureEdge, MasteryStatus } from "@/lib/schemas";
 export interface ConceptFlowNodeData extends Record<string, unknown> {
   concept: ConceptNode;
   blockedByTitles: string[];
+  isVertical: boolean;
   onPlay: (concept: ConceptNode) => void;
 }
 
@@ -65,7 +66,7 @@ const MASTERY_STYLES: Record<
 };
 
 function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
-  const { concept, blockedByTitles, onPlay } = data;
+  const { concept, blockedByTitles, isVertical, onPlay } = data;
   const style = MASTERY_STYLES[concept.masteryStatus];
   const hasBlocker = blockedByTitles.length > 0;
   const earnedXp = MASTERY_XP[concept.masteryStatus];
@@ -73,11 +74,11 @@ function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
   return (
     <div
       onClick={() => onPlay(concept)}
-      className={`w-[276px] cursor-pointer rounded-2xl border-2 bg-slate-900 p-4 text-left text-slate-50 shadow-xl transition duration-150 hover:-translate-y-0.5 ${style.cardBorderClass}`}
+      className={`w-[264px] sm:w-[276px] cursor-pointer rounded-2xl border-2 bg-slate-900 p-4 text-left text-slate-50 shadow-xl transition duration-150 hover:-translate-y-0.5 ${style.cardBorderClass}`}
     >
       <Handle
         type="target"
-        position={Position.Left}
+        position={isVertical ? Position.Top : Position.Left}
         className="!h-3 !w-3 !border-2 !border-slate-950 !bg-slate-400"
       />
 
@@ -135,7 +136,7 @@ function ConceptCardNode({ data }: NodeProps<ConceptFlowNode>) {
 
       <Handle
         type="source"
-        position={Position.Right}
+        position={isVertical ? Position.Bottom : Position.Right}
         className="!h-3 !w-3 !border-2 !border-slate-950 !bg-indigo-400"
       />
     </div>
@@ -209,6 +210,17 @@ export function ConceptGraph({
   edges,
   onSelectNode,
 }: ConceptGraphProps) {
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 639px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   const { flowNodes, flowEdges } = useMemo(() => {
     const conceptById = new Map(concepts.map((c) => [c.id, c]));
     const layers = computeTopologicalLayers(concepts, edges);
@@ -221,8 +233,10 @@ export function ConceptGraph({
       grouped.set(layer, list);
     }
 
-    const X_SPACING = 365;
-    const Y_SPACING = 240;
+    const X_SPACING_DESKTOP = 365;
+    const Y_SPACING_DESKTOP = 240;
+    const X_SPACING_MOBILE = 295;
+    const Y_SPACING_MOBILE = 230;
 
     const positionedNodes: ConceptFlowNode[] = [];
     const sortedLayerKeys = Array.from(grouped.keys()).sort((a, b) => a - b);
@@ -231,7 +245,7 @@ export function ConceptGraph({
       const layerConcepts = grouped.get(layerIndex) ?? [];
       const count = layerConcepts.length;
       layerConcepts.forEach((concept, idx) => {
-        const yOffset = (idx - (count - 1) / 2) * Y_SPACING;
+        const offset = idx - (count - 1) / 2;
         const blockedByTitles = concept.prerequisiteIds
           .map((pid) => conceptById.get(pid))
           .filter(
@@ -243,13 +257,19 @@ export function ConceptGraph({
         positionedNodes.push({
           id: concept.id,
           type: "concept",
-          position: {
-            x: layerIndex * X_SPACING,
-            y: yOffset,
-          },
+          position: isMobile
+            ? {
+                x: offset * X_SPACING_MOBILE,
+                y: layerIndex * Y_SPACING_MOBILE,
+              }
+            : {
+                x: layerIndex * X_SPACING_DESKTOP,
+                y: offset * Y_SPACING_DESKTOP,
+              },
           data: {
             concept,
             blockedByTitles,
+            isVertical: isMobile,
             onPlay: onSelectNode,
           },
         });
@@ -305,14 +325,13 @@ export function ConceptGraph({
     });
 
     return { flowNodes: positionedNodes, flowEdges: styledEdges };
-  }, [concepts, edges, onSelectNode]);
+  }, [concepts, edges, isMobile, onSelectNode]);
 
   return (
     <div
       className="relative h-full min-h-[440px] sm:min-h-[560px] w-full rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden"
       style={{ width: "100%", height: "100%", minHeight: "440px" }}
     >
-      {/* Subtle Legend Overlay */}
       <div className="pointer-events-none absolute top-3 left-3 z-10 hidden sm:flex items-center gap-2 rounded-xl border border-slate-800/90 bg-slate-900/90 px-3 py-1.5 text-[11px] font-semibold text-slate-300 backdrop-blur">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-slate-400" /> Unplayed
@@ -330,6 +349,7 @@ export function ConceptGraph({
 
       <ReactFlowProvider>
         <ReactFlow
+          key={isMobile ? "vertical-dag" : "horizontal-dag"}
           style={{ width: "100%", height: "100%" }}
           nodes={flowNodes}
           edges={flowEdges}
@@ -339,8 +359,8 @@ export function ConceptGraph({
           nodesConnectable={false}
           elementsSelectable={true}
           fitView
-          fitViewOptions={{ padding: 0.16 }}
-          minZoom={0.2}
+          fitViewOptions={{ padding: isMobile ? 0.14 : 0.18 }}
+          minZoom={0.15}
           maxZoom={1.5}
         >
           <Background color="#1e293b" gap={24} size={1.5} />

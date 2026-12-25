@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { YoutubeTranscript } from "youtube-transcript";
 import { PDFParse } from "pdf-parse";
 import { z } from "zod";
+import { generateStructuredJson } from "@/lib/gemini";
 import {
   checkRateLimit,
   getClientIp,
@@ -98,7 +99,8 @@ const GEMINI_GRAPH_RESPONSE_SCHEMA = {
                     },
                     correctFixIndex: {
                       type: Type.INTEGER,
-                      enum: [0, 1, 2],
+                      minimum: 0,
+                      maximum: 2,
                     },
                   },
                 },
@@ -121,7 +123,8 @@ const GEMINI_GRAPH_RESPONSE_SCHEMA = {
                     },
                     correctIndex: {
                       type: Type.INTEGER,
-                      enum: [0, 1, 2, 3],
+                      minimum: 0,
+                      maximum: 3,
                     },
                   },
                 },
@@ -402,24 +405,14 @@ export async function POST(request: Request) {
       sourceText = content;
     }
 
-    const ai = new GoogleGenAI({ apiKey: geminiApiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: buildGeminiPrompt(type, sourceText),
-      config: {
-        responseMimeType: "application/json",
+    const rawText = await generateStructuredJson(
+      geminiApiKey,
+      buildGeminiPrompt(type, sourceText),
+      {
         responseSchema: GEMINI_GRAPH_RESPONSE_SCHEMA,
         temperature: 0.3,
       },
-    });
-
-    const rawText = response.text?.trim();
-    if (!rawText) {
-      return NextResponse.json(
-        { error: "Gemini returned an empty response. Please try again." },
-        { status: 502 },
-      );
-    }
+    );
 
     let rawJson: unknown;
     try {

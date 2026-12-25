@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import { z } from "zod";
+import { generateStructuredJson } from "@/lib/gemini";
 import {
   checkRateLimit,
   getClientIp,
@@ -83,7 +84,6 @@ export async function POST(request: Request) {
       totalStudents,
     } = parsed.data;
 
-    const ai = new GoogleGenAI({ apiKey });
     const prompt = `You are an expert pedagogy coach writing a crisp 5-minute whiteboard intervention script for an instructor mid-lecture.
 
 Context:
@@ -104,23 +104,10 @@ Return ONLY valid JSON for a 5-minute board review:
 4. "coldCallQuestion": 1 fast verbal check question (3:45–5:00) to verify the room is unstuck.
 5. "answerKey": concise target answer the teacher should listen for.`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: REVIEW_SCRIPT_RESPONSE_SCHEMA,
-        temperature: 0.35,
-      },
+    const text = await generateStructuredJson(apiKey, prompt, {
+      responseSchema: REVIEW_SCRIPT_RESPONSE_SCHEMA,
+      temperature: 0.35,
     });
-
-    const text = response.text?.trim();
-    if (!text) {
-      return NextResponse.json(
-        { error: "Gemini returned an empty review script." },
-        { status: 502 },
-      );
-    }
 
     const validated = ReviewScriptSchema.safeParse(JSON.parse(text));
     if (!validated.success) {
