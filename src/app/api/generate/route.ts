@@ -32,8 +32,6 @@ const GEMINI_GRAPH_RESPONSE_SCHEMA = {
     sourceType: { type: Type.STRING, enum: ["youtube", "pdf", "text"] },
     nodes: {
       type: Type.ARRAY,
-      minItems: 6,
-      maxItems: 8,
       items: {
         type: Type.OBJECT,
         required: [
@@ -62,8 +60,6 @@ const GEMINI_GRAPH_RESPONSE_SCHEMA = {
             properties: {
               conceptClash: {
                 type: Type.ARRAY,
-                minItems: 4,
-                maxItems: 4,
                 items: {
                   type: Type.OBJECT,
                   required: ["term", "definition"],
@@ -75,8 +71,6 @@ const GEMINI_GRAPH_RESPONSE_SCHEMA = {
               },
               mythBuster: {
                 type: Type.ARRAY,
-                minItems: 3,
-                maxItems: 3,
                 items: {
                   type: Type.OBJECT,
                   required: [
@@ -92,22 +86,16 @@ const GEMINI_GRAPH_RESPONSE_SCHEMA = {
                     explanation: { type: Type.STRING },
                     fixOptions: {
                       type: Type.ARRAY,
-                      minItems: 3,
-                      maxItems: 3,
                       items: { type: Type.STRING },
                     },
                     correctFixIndex: {
                       type: Type.INTEGER,
-                      minimum: 0,
-                      maximum: 2,
                     },
                   },
                 },
               },
               bossFight: {
                 type: Type.ARRAY,
-                minItems: 3,
-                maxItems: 3,
                 items: {
                   type: Type.OBJECT,
                   required: ["scenario", "question", "options", "correctIndex"],
@@ -116,14 +104,10 @@ const GEMINI_GRAPH_RESPONSE_SCHEMA = {
                     question: { type: Type.STRING },
                     options: {
                       type: Type.ARRAY,
-                      minItems: 4,
-                      maxItems: 4,
                       items: { type: Type.STRING },
                     },
                     correctIndex: {
                       type: Type.INTEGER,
-                      minimum: 0,
-                      maximum: 3,
                     },
                   },
                 },
@@ -251,6 +235,63 @@ Requirements:
 4. Set "sourceType" to "${sourceType}" and "title" to a clear lecture title.`;
 }
 
+function clampIndex(value: unknown, max: number): unknown {
+  if (typeof value !== "number" || !Number.isFinite(value)) return value;
+  const rounded = Math.trunc(value);
+  return Math.max(0, Math.min(max, rounded));
+}
+
+function sanitizeRawGraphCounts(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.nodes)) return raw;
+
+  return {
+    ...obj,
+    nodes: obj.nodes.slice(0, 8).map((node) => {
+      if (!node || typeof node !== "object") return node;
+      const n = node as Record<string, unknown>;
+      const games = n.games as Record<string, unknown> | undefined;
+      if (!games || typeof games !== "object") return node;
+
+      return {
+        ...n,
+        games: {
+          conceptClash: Array.isArray(games.conceptClash)
+            ? games.conceptClash.slice(0, 4)
+            : games.conceptClash,
+          mythBuster: Array.isArray(games.mythBuster)
+            ? games.mythBuster.slice(0, 3).map((item) => {
+                if (!item || typeof item !== "object") return item;
+                const m = item as Record<string, unknown>;
+                return {
+                  ...m,
+                  fixOptions: Array.isArray(m.fixOptions)
+                    ? m.fixOptions.slice(0, 3)
+                    : m.fixOptions,
+                  correctFixIndex: clampIndex(m.correctFixIndex, 2),
+                };
+              })
+            : games.mythBuster,
+          bossFight: Array.isArray(games.bossFight)
+            ? games.bossFight.slice(0, 3).map((item) => {
+                if (!item || typeof item !== "object") return item;
+                const b = item as Record<string, unknown>;
+                return {
+                  ...b,
+                  options: Array.isArray(b.options)
+                    ? b.options.slice(0, 4)
+                    : b.options,
+                  correctIndex: clampIndex(b.correctIndex, 3),
+                };
+              })
+            : games.bossFight,
+        },
+      };
+    }),
+  };
+}
+
 function normalizeGraph(
   raw: LectureGraph,
   sourceType: "youtube" | "pdf" | "text",
@@ -352,6 +393,7 @@ export async function POST(request: Request) {
     const { type, content } = parsedBody.data;
     const instructions = buildGeminiInstructions(type);
     let geminiContents: ContentListUnion;
+    let usedYoutubeFileFallback = false;
 
     if (type === "youtube") {
       if (content.length > MAX_YOUTUBE_URL_CHARS) {
@@ -375,6 +417,7 @@ export async function POST(request: Request) {
         geminiContents = `${instructions}\n\nLecture Content:\n"""\n${transcript.slice(0, MAX_SOURCE_CHARS)}\n"""`;
       } else {
         // Fallback: ask Gemini directly via native YouTube fileUri when scraping is blocked
+        usedYoutubeFileFallback = true;
         const canonicalUrl = normalizeYoutubeUrl(content);
         geminiContents = [
           { fileData: { fileUri: canonicalUrl } },
@@ -434,7 +477,14 @@ export async function POST(request: Request) {
       });
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      if (type === "youtube" && (msg.includes("400") || msg.includes("403") || msg.includes("Unable"))) {
+      if (
+        usedYoutubeFileFallback &&
+        !msg.includes("schema") &&
+        (msg.includes("400") ||
+          msg.includes("403") ||
+          msg.includes("404") ||
+          msg.includes("Unable"))
+      ) {
         return NextResponse.json(
           {
             error:
@@ -456,7 +506,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const validated = LectureGraphSchema.safeParse(rawJson);
+    const validated = LectureGraphSchema.safeParse(
+      sanitizeRawGraphCounts(rawJson),
+    );
     if (!validated.success) {
       return NextResponse.json(
         {
