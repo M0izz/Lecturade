@@ -2,7 +2,7 @@
 
 **Turn any lecture into an interactive Concept Dependency Graph, 60-second arcade mini-games, and live multiplayer classroom heatmaps.**
 
-**Live App:** https://lecturade-4xpv46u9z-moizzs-projects.vercel.app/
+**Live App:** *(https://lecturade.vercel.app/)*
 
 ---
 
