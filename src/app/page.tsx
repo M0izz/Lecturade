@@ -81,10 +81,7 @@ export default function HomePage() {
   const [roomError, setRoomError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isGenerating) {
-      setGenStepIdx(0);
-      return;
-    }
+    if (!isGenerating) return;
     const interval = window.setInterval(() => {
       setGenStepIdx((prev) => Math.min(GENERATION_STEPS.length - 2, prev + 1));
     }, 2400);

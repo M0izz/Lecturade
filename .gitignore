@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# hyperframes scratch / local renders
+/brag-output/
+/brag-demo-2min/

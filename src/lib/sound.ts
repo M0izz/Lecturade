@@ -1,8 +1,11 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+
 export type SfxKind = "select" | "match" | "error" | "win";
 
 const MUTE_KEY = "lecturade:sfx-muted";
+const MUTE_CHANGE_EVENT = "lecturade:sfx-mute-change";
 
 let audioCtx: AudioContext | null = null;
 
@@ -35,9 +38,25 @@ export function setSfxMuted(muted: boolean): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
+    window.dispatchEvent(new Event(MUTE_CHANGE_EVENT));
   } catch {
     // Ignore storage errors
   }
+}
+
+function subscribeSfxMuted(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener(MUTE_CHANGE_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(MUTE_CHANGE_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+/** Reactive hook backed by localStorage with SSR-safe hydration. */
+export function useSfxMuted(): boolean {
+  return useSyncExternalStore(subscribeSfxMuted, isSfxMuted, () => false);
 }
 
 function playTone(

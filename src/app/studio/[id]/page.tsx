@@ -36,7 +36,7 @@ import {
   type LectureGraph,
   type MasteryStatus,
 } from "@/lib/schemas";
-import { isSfxMuted, setSfxMuted } from "@/lib/sound";
+import { setSfxMuted, useSfxMuted } from "@/lib/sound";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 function applyStoredMastery(
@@ -72,11 +72,7 @@ function StudioContent() {
   const [gameAttemptKey, setGameAttemptKey] = useState(0);
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [sprintNotice, setSprintNotice] = useState<string | null>(null);
-  const [muted, setMuted] = useState(false);
-
-  useEffect(() => {
-    setMuted(isSfxMuted());
-  }, []);
+  const muted = useSfxMuted();
 
   useEffect(() => {
     let cancelled = false;
@@ -185,9 +181,7 @@ function StudioContent() {
   }
 
   function handleToggleMute() {
-    const next = !muted;
-    setMuted(next);
-    setSfxMuted(next);
+    setSfxMuted(!muted);
   }
 
   function handleResetProgress() {

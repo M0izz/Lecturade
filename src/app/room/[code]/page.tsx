@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
 import Link from "next/link";
@@ -62,7 +63,7 @@ import {
   type ReviewScript,
   type RoomScoreBroadcast,
 } from "@/lib/schemas";
-import { isSfxMuted, setSfxMuted } from "@/lib/sound";
+import { setSfxMuted, useSfxMuted } from "@/lib/sound";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 interface PresenceParticipant {
@@ -161,7 +162,11 @@ function RoomContent() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [origin, setOrigin] = useState("");
+  const origin = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.origin,
+    () => "",
+  );
   const [reviewScript, setReviewScript] = useState<{
     conceptTitle: string;
     script: ReviewScript;
@@ -180,20 +185,13 @@ function RoomContent() {
   const [activeGame, setActiveGame] = useState<GameType | null>(null);
   const [gameAttemptKey, setGameAttemptKey] = useState(0);
   const [broadcastNotice, setBroadcastNotice] = useState<string | null>(null);
-  const [muted, setMuted] = useState(false);
+  const muted = useSfxMuted();
 
   const supabaseChannelRef = useRef<RealtimeChannel | null>(null);
   const localChannelRef = useRef<BroadcastChannel | null>(null);
   const studentScoresRef = useRef<
     Record<string, { score: number; status: MasteryStatus }>
   >({});
-
-  useEffect(() => {
-    setMuted(isSfxMuted());
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
-  }, []);
 
   useEffect(() => {
     if (!isQrModalOpen) return;
@@ -214,16 +212,23 @@ function RoomContent() {
   // Restore Host cached progress on refresh
   useEffect(() => {
     if (role !== "host" || !roomCode || typeof window === "undefined") return;
-    try {
-      const raw = window.sessionStorage.getItem(getHostProgressKey(roomCode));
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, StudentProgressRecord>;
-      if (parsed && typeof parsed === "object") {
-        setStudentProgress(parsed);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = window.sessionStorage.getItem(getHostProgressKey(roomCode));
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Record<string, StudentProgressRecord>;
+        if (parsed && typeof parsed === "object") {
+          setStudentProgress(parsed);
+        }
+      } catch {
+        // Ignore storage errors
       }
-    } catch {
-      // Ignore storage errors
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [role, roomCode]);
 
   // Persist Host progress across refreshes
@@ -824,9 +829,7 @@ function RoomContent() {
   }
 
   function handleToggleMute() {
-    const next = !muted;
-    setMuted(next);
-    setSfxMuted(next);
+    setSfxMuted(!muted);
   }
 
   if (isLoading) {
