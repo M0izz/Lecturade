@@ -8,9 +8,9 @@
 
 ## Launch Video
 
-[![Watch the Lecturade 24s Launch Video](./media/brag.jpg)](./media/brag.mp4)
+[![Watch the Lecturade 24s Launch Video](./media/brag.jpg)](https://github.com/M0izz/Lecturade/raw/main/media/brag.mp4)
 
-> **[▶ Watch `brag.mp4`](./media/brag.mp4)** — 24-second product launch commercial showcasing YouTube ingestion, the split-pane Concept Dependency Graph, 60-second arcade mini-games, and real-time QR classroom sprints.
+> **[▶ Watch / Stream `brag.mp4`](https://github.com/M0izz/Lecturade/raw/main/media/brag.mp4)** — 24-second product launch commercial showcasing YouTube ingestion, the split-pane Concept Dependency Graph, 60-second arcade mini-games, and real-time QR classroom sprints.
 
 ---
 
